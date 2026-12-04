@@ -1,5 +1,6 @@
 # Variante para Render (plan gratuito): una sola imagen con SDK + dotnet-ef.
-# Al arrancar aplica las migraciones (docker/migrate.sh) y luego levanta la API.
+# Al arrancar: convierte DATABASE_URL (formato postgresql://, que da Render) al formato
+# Npgsql, aplica las migraciones (docker/migrate.sh) y levanta la API.
 # No reemplaza al Dockerfile de producción/compose; solo se usa en la rama staging/render.
 FROM mcr.microsoft.com/dotnet/sdk:10.0
 WORKDIR /src
@@ -10,5 +11,7 @@ RUN dotnet tool install --global dotnet-ef --version 10.0.12
 COPY . .
 RUN dotnet restore AulaVirtual.sln \
  && dotnet publish src/AulaVirtual.Api/AulaVirtual.Api.csproj -c Release -o /app --no-restore
+COPY docker/render-start.sh /usr/local/bin/render-start.sh
+RUN chmod +x /usr/local/bin/render-start.sh
 EXPOSE 10000
-CMD ["sh", "-c", "cd /src && sh docker/migrate.sh && cd /app && ASPNETCORE_URLS=http://+:${PORT:-10000} exec dotnet AulaVirtual.Api.dll"]
+CMD ["/usr/local/bin/render-start.sh"]
