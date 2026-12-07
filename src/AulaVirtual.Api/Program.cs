@@ -86,6 +86,13 @@ if (app.Environment.IsDevelopment())
 app.MapHealthChecks("/health");
 app.MapControllers();
 
+// Modo puntual para la base de demostración de Render: crea las cuentas de prueba y termina sin escuchar HTTP.
+if (args.Contains("--seed-demo-accounts"))
+{
+    await AulaVirtual.Api.DemoAccounts.DemoAccountSeeder.RunAsync(app.Services);
+    return;
+}
+
 app.Run();
 
 public partial class Program;

@@ -13,5 +13,9 @@ export ConnectionStrings__DefaultConnection="Host=${host};Port=${port};Database=
 cd /src
 sh docker/migrate.sh
 cd /app
+# Cuentas de demostración (solo staging/render): idempotente, no toca cuentas existentes.
+if [ "${SEED_DEMO_ACCOUNTS:-}" = "true" ]; then
+  dotnet AulaVirtual.Api.dll --seed-demo-accounts || echo "[seed] fallo; la API arranca igual"
+fi
 export ASPNETCORE_URLS="http://+:${PORT:-10000}"
 exec dotnet AulaVirtual.Api.dll
