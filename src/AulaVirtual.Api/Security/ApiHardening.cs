@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -88,6 +89,33 @@ internal static class ApiHardening
         {
             app.UseForwardedHeaders();
         }
+
+        return app;
+    }
+
+    /// <summary>
+    /// Detrás de Cloudflare + Render, X-Forwarded-For trae varios saltos (y el cliente puede escribir el primero),
+    /// así que la IP real no está en una posición fija. Cloudflare sobrescribe siempre «CF-Connecting-IP» con la IP
+    /// real del visitante, por lo que Api:ClientIpHeader=CF-Connecting-IP es la fuente fiable. Sin la cabecera
+    /// (o con un valor que no sea una IP) se conserva la IP de la conexión.
+    /// </summary>
+    public static WebApplication UseClientIpFromHeader(this WebApplication app)
+    {
+        var headerName = app.Configuration["Api:ClientIpHeader"];
+        if (string.IsNullOrWhiteSpace(headerName))
+        {
+            return app;
+        }
+
+        app.Use((context, next) =>
+        {
+            if (IPAddress.TryParse(context.Request.Headers[headerName].ToString().Trim(), out var clientIp))
+            {
+                context.Connection.RemoteIpAddress = clientIp;
+            }
+
+            return next();
+        });
 
         return app;
     }

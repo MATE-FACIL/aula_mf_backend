@@ -9,7 +9,8 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     ASPNETCORE_ENVIRONMENT=Development \
     SEED_DEMO_ACCOUNTS=true \
     EF_NO_BUILD=true \
-    Api__TrustForwardedHeaders=true
+    Api__TrustForwardedHeaders=true \
+    Api__ClientIpHeader=CF-Connecting-IP
 RUN dotnet tool install --global dotnet-ef --version 10.0.12
 COPY . .
 # Se compila también en Debug (lo que usa `dotnet ef`) para que el arranque solo aplique migraciones

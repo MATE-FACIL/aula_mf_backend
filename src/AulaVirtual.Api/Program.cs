@@ -72,6 +72,7 @@ builder.Services
 var app = builder.Build();
 
 app.UseForwardedHeadersIfTrusted();
+app.UseClientIpFromHeader();
 app.UseExceptionHandler();
 app.UseApiSecurityHeaders();
 app.UseStatusCodePages();
@@ -80,17 +81,9 @@ app.UseSerilogRequestLogging(options =>
     // La IP que ve la API y la cadena X-Forwarded-For original: sirven para auditar y para comprobar
     // que los límites de uso cuentan por cliente real y no por el proxy.
     options.MessageTemplate =
-        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms ip={ClientIp} xff={OriginalFor} hdr={Hdrs}";
+        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms ip={ClientIp} xff={OriginalFor}";
     options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
     {
-        // TEMPORAL (diagnóstico del proxy de Render): cabeceras recibidas, sin credenciales.
-        diagnosticContext.Set("Hdrs", string.Join(
-            "; ",
-            httpContext.Request.Headers
-                .Where(h => !h.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase)
-                    && !h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)
-                    && !h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase))
-                .Select(h => $"{h.Key}={h.Value}")));
         diagnosticContext.Set("ClientIp", httpContext.Connection.RemoteIpAddress?.ToString());
         var original = httpContext.Request.Headers["X-Original-For"].ToString();
         diagnosticContext.Set(
