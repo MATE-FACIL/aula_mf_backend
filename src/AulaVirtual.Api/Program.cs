@@ -75,7 +75,21 @@ app.UseForwardedHeadersIfTrusted();
 app.UseExceptionHandler();
 app.UseApiSecurityHeaders();
 app.UseStatusCodePages();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options =>
+{
+    // La IP que ve la API y la cadena X-Forwarded-For original: sirven para auditar y para comprobar
+    // que los límites de uso cuentan por cliente real y no por el proxy.
+    options.MessageTemplate =
+        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms ip={ClientIp} xff={OriginalFor}";
+    options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+    {
+        diagnosticContext.Set("ClientIp", httpContext.Connection.RemoteIpAddress?.ToString());
+        var original = httpContext.Request.Headers["X-Original-For"].ToString();
+        diagnosticContext.Set(
+            "OriginalFor",
+            original.Length > 0 ? original : httpContext.Request.Headers["X-Forwarded-For"].ToString());
+    };
+});
 app.UseCors("DevelopmentCors");
 app.UseAuthentication();
 // Después de autenticar: el límite general cuenta por usuario y no solo por IP.
