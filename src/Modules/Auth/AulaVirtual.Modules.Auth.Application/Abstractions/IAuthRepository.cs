@@ -18,6 +18,7 @@ public interface IAuthRepository
         string tokenHash,
         CancellationToken cancellationToken);
 
+    /// <summary>Sesiones del titular que todavía no están revocadas, sin su historial de tokens.</summary>
     Task<IReadOnlyList<AuthSession>> GetSessionsAsync(
         Guid authAccountId,
         CancellationToken cancellationToken);

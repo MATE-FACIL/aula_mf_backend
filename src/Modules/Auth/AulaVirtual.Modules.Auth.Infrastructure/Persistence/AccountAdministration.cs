@@ -57,9 +57,8 @@ public sealed class AccountAdministration(AuthDbContext dbContext) : IAccountAdm
 
     public Task<AuthAccount?> FindForStatusChangeAsync(Guid userId, CancellationToken cancellationToken) =>
         dbContext.AuthAccounts
-            .Include(account => account.Sessions)
-            .ThenInclude(session => session.RefreshTokens)
-            .AsSplitQuery()
+            // Solo las sesiones aún no revocadas, sin tokens: al desactivar la cuenta se revocan las sesiones.
+            .Include(account => account.Sessions.Where(session => session.RevokedAt == null))
             .FirstOrDefaultAsync(account => account.UserId == userId, cancellationToken);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>

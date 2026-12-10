@@ -9,6 +9,7 @@ using AulaVirtual.Modules.Auth.Application.Authentication.Logout;
 using AulaVirtual.Modules.Auth.Application.Authentication.Refresh;
 using AulaVirtual.Modules.Auth.Infrastructure.Persistence;
 using AulaVirtual.Modules.Auth.Infrastructure.Security;
+using AulaVirtual.Modules.Auth.Api.Cleanup;
 using AulaVirtual.Modules.Auth.Api.Controllers;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -70,6 +71,7 @@ public static class DependencyInjection
         services.AddScoped<ChangeAccountStatusHandler>();
 
         services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddHostedService<AuthSessionCleanupService>();
         services.AddScoped<IAccountAdministration, AccountAdministration>();
         services.AddSingleton<IPasswordHasher, Argon2idPasswordHasher>();
         services.AddSingleton<IPasswordGenerator, CryptographicPasswordGenerator>();

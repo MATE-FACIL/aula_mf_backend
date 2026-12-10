@@ -12,26 +12,15 @@ public sealed class AuthRepository(AuthDbContext dbContext) : IAuthRepository
         string normalizedLoginIdentifier,
         CancellationToken cancellationToken)
     {
-        var authAccountId = await dbContext.AuthIdentifiers
-            .AsNoTracking()
-            .Where(identifier =>
-                identifier.LoginType == loginType &&
-                identifier.NormalizedLoginIdentifier ==
-                    normalizedLoginIdentifier)
-            .Select(identifier => (Guid?)identifier.AuthAccountId)
-            .SingleOrDefaultAsync(cancellationToken);
-
-        if (authAccountId is null)
-        {
-            return null;
-        }
-
+        // Una sola consulta (antes eran dos) y sin sesiones ni tokens anteriores: el login solo añade una sesión
+        // nueva y nunca lee las viejas, que crecen con cada ingreso. El identificador es único por tipo.
         return await dbContext.AuthAccounts
             .Include(account => account.Identifiers)
-            .Include(account => account.Sessions)
-            .ThenInclude(session => session.RefreshTokens)
             .SingleOrDefaultAsync(
-                account => account.Id == authAccountId.Value,
+                account => account.Identifiers.Any(identifier =>
+                    identifier.LoginType == loginType &&
+                    identifier.NormalizedLoginIdentifier ==
+                        normalizedLoginIdentifier),
                 cancellationToken);
     }
 
@@ -50,42 +39,34 @@ public sealed class AuthRepository(AuthDbContext dbContext) : IAuthRepository
         string tokenHash,
         CancellationToken cancellationToken)
     {
-        var token = await dbContext.RefreshTokens.SingleOrDefaultAsync(
-            candidate => candidate.TokenHash == tokenHash,
-            cancellationToken);
+        // Una consulta con JOIN (antes eran tres, una de ellas con todos los tokens de la sesión). Solo hace falta
+        // el token presentado: una sesión revocada invalida sus tokens y el emisor comprueba la sesión primero.
+        // Las entidades de la proyección quedan rastreadas, así que los cambios se guardan igual.
+        var row = await (
+            from token in dbContext.RefreshTokens
+            where token.TokenHash == tokenHash
+            join session in dbContext.AuthSessions
+                on token.SessionId equals session.Id
+            join account in dbContext.AuthAccounts
+                on session.AuthAccountId equals account.Id
+            select new { token, session, account })
+            .SingleOrDefaultAsync(cancellationToken);
 
-        if (token is null)
-        {
-            return null;
-        }
-
-        var session = await dbContext.AuthSessions
-            .Include(candidate => candidate.RefreshTokens)
-            .SingleOrDefaultAsync(
-                candidate => candidate.Id == token.SessionId,
-                cancellationToken);
-
-        if (session is null)
-        {
-            return null;
-        }
-
-        var account = await dbContext.AuthAccounts.SingleOrDefaultAsync(
-            candidate => candidate.Id == session.AuthAccountId,
-            cancellationToken);
-
-        return account is null
+        return row is null
             ? null
-            : new RefreshTokenContext(token, session, account);
+            : new RefreshTokenContext(row.token, row.session, row.account);
     }
 
     public async Task<IReadOnlyList<AuthSession>> GetSessionsAsync(
         Guid authAccountId,
         CancellationToken cancellationToken)
     {
+        // Solo las sesiones que aún no están revocadas y sin su historial de tokens: cerrar la sesión basta para
+        // invalidar sus tokens, y las ya cerradas no hay que volver a cargarlas.
         return await dbContext.AuthSessions
-            .Include(session => session.RefreshTokens)
-            .Where(session => session.AuthAccountId == authAccountId)
+            .Where(session =>
+                session.AuthAccountId == authAccountId &&
+                session.RevokedAt == null)
             .ToListAsync(cancellationToken);
     }
 
