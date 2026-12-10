@@ -1,6 +1,7 @@
 using Asp.Versioning;
 using AulaVirtual.Api.ExceptionHandling;
 using AulaVirtual.Api.Public;
+using AulaVirtual.Api.Security;
 using AulaVirtual.Modules.Administration.Api;
 using AulaVirtual.Modules.Attendance.Api;
 using AulaVirtual.Modules.Auth.Api;
@@ -15,6 +16,7 @@ using Scalar.AspNetCore;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddApiHardening();
 
 builder.Host.UseSerilog((_, loggerConfiguration) =>
     loggerConfiguration.WriteTo.Console());
@@ -69,12 +71,16 @@ builder.Services
 
 var app = builder.Build();
 
+app.UseForwardedHeadersIfTrusted();
 app.UseExceptionHandler();
+app.UseApiSecurityHeaders();
 app.UseStatusCodePages();
 app.UseSerilogRequestLogging();
 app.UseCors("DevelopmentCors");
-app.UseRateLimiter();
 app.UseAuthentication();
+// Después de autenticar: el límite general cuenta por usuario y no solo por IP.
+app.UseRateLimiter();
+app.UseRequestTimeouts();
 app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())

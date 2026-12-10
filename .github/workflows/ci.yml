@@ -43,6 +43,13 @@ jobs:
             Directory.Packages.props
             **/*.csproj
 
+      - name: Sin SQL concatenado (anti inyección)
+        run: |
+          if grep -rnE "FromSqlRaw|ExecuteSqlRaw|SqlQueryRaw" src --include=*.cs | grep -v "/Migrations/"; then
+            echo "::error::Usa FromSqlInterpolated / ExecuteSqlInterpolated (parametrizados), no las variantes Raw."
+            exit 1
+          fi
+
       - name: Restore
         run: dotnet restore AulaVirtual.sln
 

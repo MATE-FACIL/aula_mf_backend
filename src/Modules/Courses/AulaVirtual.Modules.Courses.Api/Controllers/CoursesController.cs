@@ -6,6 +6,7 @@ using AulaVirtual.SharedKernel.Application.Storage;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Timeouts;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AulaVirtual.Modules.Courses.Api.Controllers;
@@ -67,6 +68,7 @@ public sealed class CoursesController(CourseUseCases useCases, IFileStorage? sto
 
     [HttpPut("{courseId:guid}/cover")]
     [Consumes("multipart/form-data")]
+    [RequestTimeout("upload")] // política definida en AulaVirtual.Api (ApiHardening): subidas tienen más tiempo
     public async Task<IActionResult> ReplaceCover(Guid courseId, IFormFile file,
         [FromServices] CourseCoverUseCases? coverUseCases = null,
         CancellationToken cancellationToken = default)

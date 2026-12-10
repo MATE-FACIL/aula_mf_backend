@@ -12,6 +12,32 @@ internal sealed class GlobalExceptionHandler(
         Exception exception,
         CancellationToken cancellationToken)
     {
+        // Cuerpo demasiado grande, cabeceras inválidas, etc.: es un error del cliente (4xx), no del servidor.
+        if (exception is BadHttpRequestException badRequest)
+        {
+            logger.LogWarning(
+                "Petición rechazada ({StatusCode}) {HttpMethod} {RequestPath}: {Message}",
+                badRequest.StatusCode,
+                httpContext.Request.Method,
+                httpContext.Request.Path,
+                badRequest.Message);
+
+            httpContext.Response.StatusCode = badRequest.StatusCode;
+            return await problemDetailsService.TryWriteAsync(
+                new ProblemDetailsContext
+                {
+                    HttpContext = httpContext,
+                    ProblemDetails = new ProblemDetails
+                    {
+                        Status = badRequest.StatusCode,
+                        Title = badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge
+                            ? "The request body is too large."
+                            : "The request is not valid.",
+                        Instance = httpContext.Request.Path
+                    }
+                });
+        }
+
         logger.LogError(
             exception,
             "An unhandled exception occurred while processing {HttpMethod} {RequestPath}. TraceId: {TraceId}.",
