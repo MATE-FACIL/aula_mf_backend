@@ -1,3 +1,4 @@
+using AulaVirtual.Modules.Exams.Domain.Assignments;
 using AulaVirtual.Modules.Exams.Domain.Diagnostics;
 using AulaVirtual.Modules.Exams.Domain.Evaluations;
 using AulaVirtual.Modules.Exams.Domain.Practice;
@@ -20,6 +21,9 @@ public sealed class ExamsDbContext(DbContextOptions<ExamsDbContext> options) : D
     public DbSet<EvaluationQuestion> EvaluationQuestions => Set<EvaluationQuestion>();
     public DbSet<EvaluationAttempt> EvaluationAttempts => Set<EvaluationAttempt>();
     public DbSet<EvaluationAnswer> EvaluationAnswers => Set<EvaluationAnswer>();
+    public DbSet<Assignment> Assignments => Set<Assignment>();
+    public DbSet<AssignmentSubmission> AssignmentSubmissions => Set<AssignmentSubmission>();
+    public DbSet<AssignmentSubmissionVersion> AssignmentSubmissionVersions => Set<AssignmentSubmissionVersion>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -78,6 +82,82 @@ public sealed class ExamsDbContext(DbContextOptions<ExamsDbContext> options) : D
 
         ConfigureDiagnostics(modelBuilder);
         ConfigureEvaluations(modelBuilder);
+        ConfigureAssignments(modelBuilder);
+    }
+
+    // Assignments of a group, deliveries and their versions (SCRUM-65/66).
+    private static void ConfigureAssignments(ModelBuilder modelBuilder)
+    {
+        var assignment = modelBuilder.Entity<Assignment>();
+        assignment.ToTable("assignments", ExamsDbOptions.Schema);
+        assignment.HasKey(item => item.Id).HasName("pk_assignments");
+        assignment.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
+        assignment.Property(item => item.OfferingId).HasColumnName("offering_id").IsRequired();
+        assignment.Property(item => item.CourseId).HasColumnName("course_id").IsRequired();
+        assignment.Property(item => item.Title).HasColumnName("title").HasMaxLength(AssignmentRules.MaxTitleLength).IsRequired();
+        assignment.Property(item => item.Instructions).HasColumnName("instructions").HasMaxLength(AssignmentRules.MaxInstructionsLength).IsRequired();
+        assignment.Property(item => item.DueAt).HasColumnName("due_at").IsRequired();
+        assignment.Property(item => item.IsPublished).HasColumnName("is_published").IsRequired();
+        assignment.Property(item => item.CreatedByUserId).HasColumnName("created_by_user_id").IsRequired();
+        assignment.Property(item => item.CreatedAt).HasColumnName("created_at").IsRequired();
+        assignment.Property(item => item.UpdatedAt).HasColumnName("updated_at");
+        // A group's assignments by deadline, and the published ones of many groups.
+        assignment.HasIndex(item => new { item.OfferingId, item.DueAt }).HasDatabaseName("ix_assignments_offering_due_at");
+
+        var submission = modelBuilder.Entity<AssignmentSubmission>();
+        submission.ToTable("assignment_submissions", ExamsDbOptions.Schema, table =>
+        {
+            table.HasCheckConstraint("ck_assignment_submissions_content", "text IS NOT NULL OR file_id IS NOT NULL");
+            table.HasCheckConstraint("ck_assignment_submissions_file",
+                "(file_id IS NULL AND file_name IS NULL AND file_content_type IS NULL AND file_size IS NULL) OR " +
+                "(file_id IS NOT NULL AND file_name IS NOT NULL AND file_content_type IS NOT NULL AND file_size BETWEEN 1 AND 10485760)");
+            table.HasCheckConstraint("ck_assignment_submissions_version", "version >= 1");
+            table.HasCheckConstraint("ck_assignment_submissions_graded",
+                "(graded_at IS NULL AND score IS NULL AND graded_by_user_id IS NULL) OR " +
+                "(graded_at IS NOT NULL AND score IS NOT NULL AND graded_by_user_id IS NOT NULL AND score BETWEEN 0 AND 20)");
+        });
+        submission.HasKey(item => item.Id).HasName("pk_assignment_submissions");
+        submission.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
+        submission.Property(item => item.AssignmentId).HasColumnName("assignment_id").IsRequired();
+        submission.Property(item => item.StudentUserId).HasColumnName("student_user_id").IsRequired();
+        submission.Property(item => item.Version).HasColumnName("version").IsRequired();
+        submission.Property(item => item.Text).HasColumnName("text").HasMaxLength(AssignmentRules.MaxTextLength);
+        submission.Property(item => item.FileId).HasColumnName("file_id");
+        submission.Property(item => item.FileName).HasColumnName("file_name").HasMaxLength(AssignmentRules.MaxFileNameLength);
+        submission.Property(item => item.FileContentType).HasColumnName("file_content_type").HasMaxLength(100);
+        submission.Property(item => item.FileSize).HasColumnName("file_size");
+        submission.Property(item => item.FirstSubmittedAt).HasColumnName("first_submitted_at").IsRequired();
+        submission.Property(item => item.SubmittedAt).HasColumnName("submitted_at").IsRequired();
+        submission.Property(item => item.IsLate).HasColumnName("is_late").IsRequired();
+        submission.Property(item => item.Score).HasColumnName("score").HasPrecision(4, 1);
+        submission.Property(item => item.Feedback).HasColumnName("feedback").HasMaxLength(AssignmentRules.MaxFeedbackLength);
+        submission.Property(item => item.GradedAt).HasColumnName("graded_at");
+        submission.Property(item => item.GradedByUserId).HasColumnName("graded_by_user_id");
+        submission.Ignore(item => item.IsGraded);
+        submission.HasOne<Assignment>().WithMany().HasForeignKey(item => item.AssignmentId)
+            .HasConstraintName("fk_assignment_submissions_assignments_assignment_id").OnDelete(DeleteBehavior.Cascade);
+        // One delivery per student and assignment: also stops a double first delivery from two tabs.
+        submission.HasIndex(item => new { item.AssignmentId, item.StudentUserId }).IsUnique().HasDatabaseName("ux_assignment_submissions_assignment_student");
+        // The student's deliveries for the list of their assignments.
+        submission.HasIndex(item => item.StudentUserId).HasDatabaseName("ix_assignment_submissions_student");
+
+        var version = modelBuilder.Entity<AssignmentSubmissionVersion>();
+        version.ToTable("assignment_submission_versions", ExamsDbOptions.Schema);
+        version.HasKey(item => item.Id).HasName("pk_assignment_submission_versions");
+        version.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
+        version.Property(item => item.SubmissionId).HasColumnName("submission_id").IsRequired();
+        version.Property(item => item.Version).HasColumnName("version").IsRequired();
+        version.Property(item => item.Text).HasColumnName("text").HasMaxLength(AssignmentRules.MaxTextLength);
+        version.Property(item => item.FileId).HasColumnName("file_id");
+        version.Property(item => item.FileName).HasColumnName("file_name").HasMaxLength(AssignmentRules.MaxFileNameLength);
+        version.Property(item => item.FileContentType).HasColumnName("file_content_type").HasMaxLength(100);
+        version.Property(item => item.FileSize).HasColumnName("file_size");
+        version.Property(item => item.SubmittedAt).HasColumnName("submitted_at").IsRequired();
+        version.Property(item => item.IsLate).HasColumnName("is_late").IsRequired();
+        version.HasOne<AssignmentSubmission>().WithMany().HasForeignKey(item => item.SubmissionId)
+            .HasConstraintName("fk_assignment_submission_versions_submissions_submission_id").OnDelete(DeleteBehavior.Cascade);
+        // One row per version: two resubmits at once cannot both claim the same number.
+        version.HasIndex(item => new { item.SubmissionId, item.Version }).IsUnique().HasDatabaseName("ux_assignment_submission_versions_submission_version");
     }
 
     // Evaluations of a group with automatic grading (SCRUM-62).

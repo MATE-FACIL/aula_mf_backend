@@ -23,6 +23,209 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.Assignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("course_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("instructions");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_published");
+
+                    b.Property<Guid>("OfferingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("offering_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assignments");
+
+                    b.HasIndex("OfferingId", "DueAt")
+                        .HasDatabaseName("ix_assignments_offering_due_at");
+
+                    b.ToTable("assignments", "exams");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<string>("Feedback")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("feedback");
+
+                    b.Property<string>("FileContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("file_content_type");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size");
+
+                    b.Property<DateTimeOffset>("FirstSubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_submitted_at");
+
+                    b.Property<DateTimeOffset?>("GradedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("graded_at");
+
+                    b.Property<Guid?>("GradedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("graded_by_user_id");
+
+                    b.Property<bool>("IsLate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_late");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)")
+                        .HasColumnName("score");
+
+                    b.Property<Guid>("StudentUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_user_id");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)")
+                        .HasColumnName("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assignment_submissions");
+
+                    b.HasIndex("StudentUserId")
+                        .HasDatabaseName("ix_assignment_submissions_student");
+
+                    b.HasIndex("AssignmentId", "StudentUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_assignment_submissions_assignment_student");
+
+                    b.ToTable("assignment_submissions", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_assignment_submissions_content", "text IS NOT NULL OR file_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_assignment_submissions_file", "(file_id IS NULL AND file_name IS NULL AND file_content_type IS NULL AND file_size IS NULL) OR (file_id IS NOT NULL AND file_name IS NOT NULL AND file_content_type IS NOT NULL AND file_size BETWEEN 1 AND 10485760)");
+
+                            t.HasCheckConstraint("ck_assignment_submissions_graded", "(graded_at IS NULL AND score IS NULL AND graded_by_user_id IS NULL) OR (graded_at IS NOT NULL AND score IS NOT NULL AND graded_by_user_id IS NOT NULL AND score BETWEEN 0 AND 20)");
+
+                            t.HasCheckConstraint("ck_assignment_submissions_version", "version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmissionVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("FileContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("file_content_type");
+
+                    b.Property<Guid?>("FileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_id");
+
+                    b.Property<string>("FileName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size");
+
+                    b.Property<bool>("IsLate")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_late");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submission_id");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(5000)
+                        .HasColumnType("character varying(5000)")
+                        .HasColumnName("text");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assignment_submission_versions");
+
+                    b.HasIndex("SubmissionId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("ux_assignment_submission_versions_submission_version");
+
+                    b.ToTable("assignment_submission_versions", "exams");
+                });
+
             modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Diagnostics.DiagnosticAnswer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -629,6 +832,26 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_exercise_attempts_student_lesson");
 
                     b.ToTable("exercise_attempts", "exams");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmission", b =>
+                {
+                    b.HasOne("AulaVirtual.Modules.Exams.Domain.Assignments.Assignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_submissions_assignments_assignment_id");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmissionVersion", b =>
+                {
+                    b.HasOne("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assignment_submission_versions_submissions_submission_id");
                 });
 
             modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Diagnostics.DiagnosticAnswer", b =>

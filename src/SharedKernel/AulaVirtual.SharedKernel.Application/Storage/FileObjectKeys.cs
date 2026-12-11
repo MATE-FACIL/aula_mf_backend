@@ -9,6 +9,10 @@ public static class FileObjectKeys
     public static string LessonFile(Guid courseId, Guid lessonId, Guid fileId) =>
         Join("courses", courseId, "lessons", lessonId, "files", fileId);
 
+    /// <summary>A student's file for an assignment (SCRUM-65). The student is part of the key: nobody else can attach it.</summary>
+    public static string AssignmentSubmission(Guid assignmentId, Guid studentUserId, Guid fileId) =>
+        Join("assignments", assignmentId, "students", studentUserId, "files", fileId);
+
     public static string SessionRecording(Guid editionId, Guid sessionId, Guid fileId) =>
         Join("course-offerings", editionId, "sessions", sessionId, "recordings", fileId);
 
@@ -28,6 +32,8 @@ public static class FileObjectKeys
         {
             ["courses", var course, "covers", var file] => Id(course) && Id(file),
             ["courses", var course, "lessons", var lesson, "files", var file] => Id(course) && Id(lesson) && Id(file),
+            ["assignments", var assignment, "students", var student, "files", var file] =>
+                Id(assignment) && Id(student) && Id(file),
             ["course-offerings", var edition, "sessions", var session, "recordings", var file] =>
                 Id(edition) && Id(session) && Id(file),
             ["certificates", var certificate, var file] => Id(certificate) && Id(file),

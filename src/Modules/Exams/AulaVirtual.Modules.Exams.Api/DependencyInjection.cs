@@ -1,9 +1,11 @@
 using AulaVirtual.Modules.Exams.Api.Controllers;
 using AulaVirtual.Modules.Enrollments.Application;
+using AulaVirtual.Modules.Exams.Application.Assignments;
 using AulaVirtual.Modules.Exams.Application.Diagnostics;
 using AulaVirtual.Modules.Exams.Application.Evaluations;
 using AulaVirtual.Modules.Exams.Application.Practice;
 using AulaVirtual.Modules.Exams.Infrastructure.Persistence;
+using AulaVirtual.SharedKernel.Application.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -38,6 +40,12 @@ public static class DependencyInjection
         services.AddScoped<IEvaluationRepository, EvaluationRepository>();
         services.AddScoped<TeacherEvaluationUseCases>();
         services.AddScoped<StudentEvaluationUseCases>();
+
+        // Assignments and deliveries with files in private storage (SCRUM-65/66). Without storage, text deliveries still work.
+        services.AddScoped<IAssignmentRepository, AssignmentRepository>();
+        services.AddScoped(provider => new AssignmentFiles(provider.GetService<IFileStorage>()));
+        services.AddScoped<TeacherAssignmentUseCases>();
+        services.AddScoped<StudentAssignmentUseCases>();
 
         services.AddDbContext<ExamsDbContext>(options =>
         {

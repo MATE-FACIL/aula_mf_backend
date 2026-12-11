@@ -73,6 +73,9 @@ services:
       Storage__R2__AllowedContentTypes__6: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
       Storage__R2__AllowedContentTypes__7: video/mp4
       Storage__R2__AllowedContentTypes__8: video/webm
+      # Entregas de tareas de los alumnos (SCRUM-65): también ZIP (PDF e imágenes ya están arriba).
+      Storage__R2__AllowedContentTypes__9: application/zip
+      Storage__R2__AllowedContentTypes__10: application/x-zip-compressed
       Storage__R2__MaxBackendUploadBytes: "5242880"
       Storage__R2__MaxDirectUploadBytes: "2147483648"
       Storage__R2__MaxPresignedUrlSeconds: "3600"
