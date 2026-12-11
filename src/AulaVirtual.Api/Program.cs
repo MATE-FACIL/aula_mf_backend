@@ -91,6 +91,8 @@ app.UseSerilogRequestLogging(options =>
             original.Length > 0 ? original : httpContext.Request.Headers["X-Forwarded-For"].ToString());
     };
 });
+// Por dentro del registro: así la cancelación llega como un 499 normal y no como una excepción que el registro anote como error.
+app.UseMiddleware<ClientAbortMiddleware>();
 app.UseCors("DevelopmentCors");
 app.UseAuthentication();
 // Después de autenticar: el límite general cuenta por usuario y no solo por IP.

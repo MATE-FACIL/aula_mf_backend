@@ -1,6 +1,7 @@
 using AulaVirtual.Modules.Auth.Application.Authentication;
 using AulaVirtual.Modules.Auth.Application.Authentication.Login;
 using AulaVirtual.Modules.Auth.Domain.Accounts;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AulaVirtual.Modules.Auth.Tests;
 
@@ -195,7 +196,8 @@ public sealed class LoginHandlerTests
             new StubAccessTokenService(),
             new LoginCommandValidator(),
             timeProvider,
-            new AuthenticationSettings());
+            new AuthenticationSettings(),
+            NullLogger<LoginHandler>.Instance);
 
         return new LoginFixture(
             handler,
