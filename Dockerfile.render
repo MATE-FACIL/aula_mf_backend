@@ -1,6 +1,7 @@
 # Variante para Render (plan gratuito): una sola imagen con SDK + dotnet-ef.
 # Al arrancar (sin recompilar): convierte DATABASE_URL (formato postgresql://, que da Render) al formato
-# Npgsql, aplica las migraciones (docker/migrate.sh) y levanta la API.
+# Npgsql y levanta la API, que aplica las migraciones y crea las cuentas demo ella misma antes de abrir el puerto
+# (Startup__MigrateOnStartup). Respaldo: Startup__MigrateOnStartup=false vuelve a docker/migrate.sh.
 # No reemplaza al Dockerfile de producción/compose; solo se usa en la rama staging/render.
 FROM mcr.microsoft.com/dotnet/sdk:10.0
 WORKDIR /src
@@ -9,6 +10,7 @@ ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 \
     ASPNETCORE_ENVIRONMENT=Development \
     SEED_DEMO_ACCOUNTS=true \
     EF_NO_BUILD=true \
+    Startup__MigrateOnStartup=true \
     Api__TrustForwardedHeaders=true \
     Api__ClientIpHeader=CF-Connecting-IP
 RUN dotnet tool install --global dotnet-ef --version 10.0.12

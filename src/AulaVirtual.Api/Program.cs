@@ -2,6 +2,7 @@ using Asp.Versioning;
 using AulaVirtual.Api.ExceptionHandling;
 using AulaVirtual.Api.Public;
 using AulaVirtual.Api.Security;
+using AulaVirtual.Api.Startup;
 using AulaVirtual.Modules.Administration.Api;
 using AulaVirtual.Modules.Attendance.Api;
 using AulaVirtual.Modules.Auth.Api;
@@ -115,6 +116,9 @@ if (args.Contains("--seed-demo-accounts"))
     await AulaVirtual.Api.DemoAccounts.DemoAccountSeeder.RunAsync(app.Services);
     return;
 }
+
+// Migraciones y cuentas demo dentro de este proceso, antes de abrir el puerto (apagado por defecto).
+await StartupInitializer.RunAsync(app);
 
 app.Run();
 
