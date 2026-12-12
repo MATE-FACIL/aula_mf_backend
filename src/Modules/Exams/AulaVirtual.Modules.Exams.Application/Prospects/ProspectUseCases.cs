@@ -38,10 +38,11 @@ internal static class ProspectGrading
 
 // The student's exam, without an account (SCRUM-47/49): the parent registers, then the student enters with the
 // parent's email or the access code. The session only lasts the exam; there is no login after submitting.
-public sealed class ProspectRegistrationUseCases(IProspectRepository repository, TimeProvider timeProvider)
+public sealed class ProspectRegistrationUseCases(IProspectRepository repository, TimeProvider timeProvider, ProspectExamTokens tokens)
 {
     private const int MaxCodeAttempts = 5;
     private const string NotAvailable = "Este examen no está disponible.";
+    private const string SessionRequired = "Tu sesión de examen no es válida o venció. Vuelve a entrar con el correo o el código.";
 
     /// <summary>Stores the prospect with status «Registrado» and an access code valid one month. Does not start the test.</summary>
     public async Task<ProspectOutcome<RegistrationResult>> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken)
@@ -76,6 +77,8 @@ public sealed class ProspectRegistrationUseCases(IProspectRepository repository,
     /// <summary>Opens the exam for the prospect, or returns the one under way. Only one attempt per prospect.</summary>
     public async Task<ProspectOutcome<SessionResult>> SessionAsync(SessionRequest request, CancellationToken cancellationToken)
     {
+        if (!tokens.IsConfigured)
+            return ProspectOutcome<SessionResult>.Unavailable("El examen no está listo en el servidor: falta configurar Exam__TokenSecret.");
         var now = timeProvider.GetUtcNow();
         var code = ProspectAccessCodes.Normalize(request.AccessCode);
         var email = ProspectText.NormalizeEmail(request.Email);
@@ -125,9 +128,10 @@ public sealed class ProspectRegistrationUseCases(IProspectRepository repository,
         return await ResumeAsync(winner, fresh, now, cancellationToken);
     }
 
-    public async Task<ProspectOutcome<AttemptView>> GetAttemptAsync(Guid attemptId, CancellationToken cancellationToken)
+    public async Task<ProspectOutcome<AttemptView>> GetAttemptAsync(Guid attemptId, string? token, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        if (!tokens.IsValid(token, attemptId, now)) return ProspectOutcome<AttemptView>.Unauthorized(SessionRequired);
         var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
         if (attempt is null) return ProspectOutcome<AttemptView>.NotFound(NotAvailable);
         if (attempt.IsOpen && attempt.IsExpired(now)) await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
@@ -150,11 +154,13 @@ public sealed class ProspectRegistrationUseCases(IProspectRepository repository,
     }
 
     /// <summary>Saves or changes the answer to one question. Expired attempts are submitted instead.</summary>
-    public async Task<ProspectOutcome<SavedAnswer>> AnswerAsync(Guid attemptId, Guid questionId, int option, CancellationToken cancellationToken)
+    public async Task<ProspectOutcome<SavedAnswer>> AnswerAsync(Guid attemptId, Guid questionId, int option, string? token,
+        CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetUtcNow();
+        if (!tokens.IsValid(token, attemptId, now)) return ProspectOutcome<SavedAnswer>.Unauthorized(SessionRequired);
         if (option < 0 || option >= ProspectRules.OptionsPerQuestion)
             return ProspectOutcome<SavedAnswer>.Invalid("Elige una de las cuatro opciones.");
-        var now = timeProvider.GetUtcNow();
         var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
         if (attempt is null) return ProspectOutcome<SavedAnswer>.NotFound(NotAvailable);
         if (!attempt.IsOpen) return ProspectOutcome<SavedAnswer>.Conflict("Este examen ya fue enviado.");
@@ -180,13 +186,44 @@ public sealed class ProspectRegistrationUseCases(IProspectRepository repository,
     }
 
     /// <summary>Finishes the exam. Asking again after it ended returns the same answer.</summary>
-    public async Task<ProspectOutcome<SubmitResult>> SubmitAsync(Guid attemptId, CancellationToken cancellationToken)
+    public async Task<ProspectOutcome<SubmitResult>> SubmitAsync(Guid attemptId, string? token, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
+        if (!tokens.IsValid(token, attemptId, now)) return ProspectOutcome<SubmitResult>.Unauthorized(SessionRequired);
         var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
         if (attempt is null) return ProspectOutcome<SubmitResult>.NotFound(NotAvailable);
         if (attempt.IsOpen) await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
         return ProspectOutcome<SubmitResult>.Ok(new SubmitResult(true));
+    }
+
+    /// <summary>
+    /// The student's own email (13 years or older). Needs the session token. The age is declared by the student:
+    /// the registration does not store a birth date, so the check is not verified by the server.
+    /// </summary>
+    public async Task<ProspectOutcome<SavedStudentEmail>> SetStudentEmailAsync(Guid attemptId, string? token, string? email, int? age,
+        CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        if (!tokens.IsValid(token, attemptId, now)) return ProspectOutcome<SavedStudentEmail>.Unauthorized(SessionRequired);
+        if (age is null || age < 13)
+            return ProspectOutcome<SavedStudentEmail>.Invalid("Este correo es solo para alumnos de 13 años o más.");
+
+        var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
+        if (attempt is null) return ProspectOutcome<SavedStudentEmail>.NotFound(NotAvailable);
+        if (!attempt.IsOpen || attempt.IsExpired(now)) return ProspectOutcome<SavedStudentEmail>.Conflict("Este examen ya terminó.");
+        var prospect = await repository.GetProspectAsync(attempt.ProspectId, cancellationToken);
+        if (prospect is null) return ProspectOutcome<SavedStudentEmail>.NotFound(NotAvailable);
+
+        try
+        {
+            prospect.SetStudentEmail(email, now);
+        }
+        catch (ArgumentException exception)
+        {
+            return ProspectOutcome<SavedStudentEmail>.Invalid(exception.Message);
+        }
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<SavedStudentEmail>.Ok(new SavedStudentEmail(true));
     }
 
     private async Task<ProspectOutcome<SessionResult>> ResumeAsync(ProspectAttempt attempt, Prospect prospect, DateTimeOffset now,
@@ -201,12 +238,14 @@ public sealed class ProspectRegistrationUseCases(IProspectRepository repository,
         return ProspectOutcome<SessionResult>.Ok(ToSession(attempt, prospect));
     }
 
-    private static SessionResult ToSession(ProspectAttempt attempt, Prospect prospect) => new(
+    /// <summary>The clock started when the session was created: the end is counted from that moment.</summary>
+    private SessionResult ToSession(ProspectAttempt attempt, Prospect prospect) => new(
         attempt.Id,
         new SessionStudent(prospect.StudentName, prospect.Stage, DiagnosticLabels.Stage(prospect.Stage), prospect.Grade),
         new SessionSchool(prospect.SchoolType, prospect.SchoolType == ProspectSchoolTypes.Private ? "Particular" : "Nacional", prospect.SchoolName),
         attempt.StartedAt,
-        attempt.EndsAt);
+        attempt.EndsAt,
+        tokens.Issue(attempt.Id, attempt.EndsAt));
 }
 
 // The team's side (SCRUM-85 to SCRUM-87): question bank, prospects list and detail, reports and manual sending.

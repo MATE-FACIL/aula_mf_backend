@@ -8,7 +8,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace AulaVirtual.Modules.Exams.Api.Controllers;
 
-public sealed record ProspectAnswerRequest(int Option);
+/// <summary>The answer body. <c>OptionIndex</c> is an alias of <c>Option</c> (0 to 3); send one of them.</summary>
+public sealed record ProspectAnswerRequest(int? Option, int? OptionIndex)
+{
+    public int? Chosen => Option ?? OptionIndex;
+}
+
+public sealed record ProspectStudentEmailRequest(string? Email, int? Age);
 
 public abstract class ProspectControllerBase : ControllerBase
 {
@@ -17,6 +23,14 @@ public abstract class ProspectControllerBase : ControllerBase
 
     protected ObjectResult Unauthenticated() => Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized.");
 
+    /// <summary>The exam token: the Bearer header first, then the httpOnly cookie.</summary>
+    protected string? ExamToken()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return header["Bearer ".Length..].Trim();
+        return Request.Cookies[ProspectExamTokens.CookieName];
+    }
+
     protected IActionResult ToResult<T>(ProspectOutcome<T> result) => result.Status switch
     {
         ProspectResultStatus.Ok => Ok(result.Value),
@@ -24,12 +38,13 @@ public abstract class ProspectControllerBase : ControllerBase
         ProspectResultStatus.Conflict => Problem(statusCode: StatusCodes.Status409Conflict, title: "Conflict", detail: result.Detail),
         ProspectResultStatus.Invalid => Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid prospect", detail: result.Detail),
         ProspectResultStatus.Unavailable => Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Unavailable", detail: result.Detail),
+        ProspectResultStatus.Unauthorized => Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unauthorized", detail: result.Detail),
         _ => throw new InvalidOperationException("Unknown prospect result.")
     };
 }
 
-// The prospects' exam, without an account (SCRUM-47 to SCRUM-49). Anyone with the attempt id can continue it; the
-// attempt id is a random GUID returned only by the session.
+// The prospects' exam, without an account (SCRUM-47 to SCRUM-49). Every attempt endpoint needs the exam token that
+// the session returns (Bearer or the cookie <c>pd_examen</c>), must match the attempt, and only works while it is open.
 [ApiController]
 [ApiVersion(1)]
 [AllowAnonymous]
@@ -41,23 +56,47 @@ public sealed class PublicProspectDiagnosticsController(ProspectRegistrationUseC
     public async Task<IActionResult> Register([FromBody] RegistrationRequest request, CancellationToken cancellationToken) =>
         ToResult(await useCases.RegisterAsync(request, cancellationToken));
 
-    /// <summary>Starts the exam with the parent's email or the access code, or returns the one under way.</summary>
+    /// <summary>Starts the exam (the clock starts here) or returns the one under way. Sets the httpOnly cookie.</summary>
     [HttpPost("session")]
-    public async Task<IActionResult> Session([FromBody] SessionRequest request, CancellationToken cancellationToken) =>
-        ToResult(await useCases.SessionAsync(request, cancellationToken));
+    public async Task<IActionResult> Session([FromBody] SessionRequest request, CancellationToken cancellationToken)
+    {
+        var outcome = await useCases.SessionAsync(request, cancellationToken);
+        if (outcome.Status == ProspectResultStatus.Ok && outcome.Value is not null)
+        {
+            Response.Cookies.Append(ProspectExamTokens.CookieName, outcome.Value.ExamToken, new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Lax,
+                Path = ProspectExamTokens.CookiePath,
+                Expires = outcome.Value.EndsAt + ProspectExamTokens.GraceAfterEnd
+            });
+        }
+        return ToResult(outcome);
+    }
 
     [HttpGet("attempts/{attemptId:guid}")]
     public async Task<IActionResult> Attempt(Guid attemptId, CancellationToken cancellationToken) =>
-        ToResult(await useCases.GetAttemptAsync(attemptId, cancellationToken));
+        ToResult(await useCases.GetAttemptAsync(attemptId, ExamToken(), cancellationToken));
 
+    /// <summary>Saves or changes one answer. Body: <c>{ "option": 0-3 }</c> or <c>{ "optionIndex": 0-3 }</c>.</summary>
     [HttpPut("attempts/{attemptId:guid}/answers/{questionId:guid}")]
     public async Task<IActionResult> Answer(Guid attemptId, Guid questionId, [FromBody] ProspectAnswerRequest request,
-        CancellationToken cancellationToken) =>
-        ToResult(await useCases.AnswerAsync(attemptId, questionId, request.Option, cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (request.Chosen is not { } chosen)
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid prospect", detail: "Elige una opción (option u optionIndex).");
+        return ToResult(await useCases.AnswerAsync(attemptId, questionId, chosen, ExamToken(), cancellationToken));
+    }
 
     [HttpPost("attempts/{attemptId:guid}/submit")]
     public async Task<IActionResult> Submit(Guid attemptId, CancellationToken cancellationToken) =>
-        ToResult(await useCases.SubmitAsync(attemptId, cancellationToken));
+        ToResult(await useCases.SubmitAsync(attemptId, ExamToken(), cancellationToken));
+
+    /// <summary>The student's own email, for 13 years or older. Body: <c>{ "email", "age" }</c>. Creates no account.</summary>
+    [HttpPut("attempts/{attemptId:guid}/student-email")]
+    public async Task<IActionResult> StudentEmail(Guid attemptId, [FromBody] ProspectStudentEmailRequest request, CancellationToken cancellationToken) =>
+        ToResult(await useCases.SetStudentEmailAsync(attemptId, ExamToken(), request.Email, request.Age, cancellationToken));
 
     /// <summary>Marker: the parent's sign-in to see results is not defined yet.</summary>
     [HttpPost("guardian/results")]

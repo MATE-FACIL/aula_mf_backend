@@ -8,11 +8,14 @@ public enum ProspectResultStatus
     NotFound,
     Conflict,
     Invalid,
-    Unavailable
+    Unavailable,
+    Unauthorized
 }
 
 public sealed record ProspectOutcome<T>(ProspectResultStatus Status, T? Value, string? Detail)
 {
+    public static ProspectOutcome<T> Unauthorized(string detail) => new(ProspectResultStatus.Unauthorized, default, detail);
+
     public static ProspectOutcome<T> Ok(T value) => new(ProspectResultStatus.Ok, value, null);
     public static ProspectOutcome<T> NotFound(string detail) => new(ProspectResultStatus.NotFound, default, detail);
     public static ProspectOutcome<T> Conflict(string detail) => new(ProspectResultStatus.Conflict, default, detail);
@@ -39,7 +42,16 @@ public sealed record SessionStudent(string Name, string Stage, string StageLabel
 
 public sealed record SessionSchool(string Type, string TypeLabel, string Name);
 
-public sealed record SessionResult(Guid AttemptId, SessionStudent Student, SessionSchool School, DateTimeOffset StartedAt, DateTimeOffset EndsAt);
+/// <summary><c>ExamToken</c> also goes in the httpOnly cookie <c>pd_examen</c>; send it as Bearer when cookies do not reach the API.</summary>
+public sealed record SessionResult(
+    Guid AttemptId,
+    SessionStudent Student,
+    SessionSchool School,
+    DateTimeOffset StartedAt,
+    DateTimeOffset EndsAt,
+    string ExamToken);
+
+public sealed record SavedStudentEmail(bool Saved);
 
 public sealed record MaterialView(string Kind, string? Text, string? Url);
 

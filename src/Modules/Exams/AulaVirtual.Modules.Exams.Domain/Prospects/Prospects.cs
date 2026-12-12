@@ -125,13 +125,13 @@ public static class ProspectInput
         return trimmed;
     }
 
-    public static string Email(string? value)
+    public static string Email(string? value, string who = "del padre")
     {
         var trimmed = (value ?? string.Empty).Trim().ToLowerInvariant();
         var at = trimmed.IndexOf('@');
         var valid = trimmed.Length is > 3 and <= 200 && !trimmed.Any(char.IsWhiteSpace) && at > 0 && at == trimmed.LastIndexOf('@')
                     && trimmed[(at + 1)..] is { Length: > 2 } domain && domain.Contains('.') && !domain.StartsWith('.') && !domain.EndsWith('.');
-        if (!valid) throw new ArgumentException("Revisa el correo del padre: no parece una dirección válida.");
+        if (!valid) throw new ArgumentException($"Revisa el correo {who}: no parece una dirección válida.");
         return trimmed;
     }
 
@@ -170,6 +170,8 @@ public sealed class Prospect
     public string Status { get; private set; } = ProspectStatuses.Registered;
     public string AccessCode { get; private set; } = string.Empty;
     public DateTimeOffset AccessCodeExpiresAt { get; private set; }
+    /// <summary>The student's own email, given at 13 years or older. Optional; no account is created with it.</summary>
+    public string? StudentEmail { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? UpdatedAt { get; private set; }
 
@@ -202,6 +204,12 @@ public sealed class Prospect
             AccessCodeExpiresAt = now.AddMonths(1),
             CreatedAt = now
         };
+    }
+
+    public void SetStudentEmail(string? email, DateTimeOffset now)
+    {
+        StudentEmail = ProspectInput.Email(email, "del alumno");
+        UpdatedAt = now;
     }
 
     public void MoveTo(string status, DateTimeOffset now)

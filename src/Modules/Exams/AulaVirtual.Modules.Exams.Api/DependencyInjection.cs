@@ -47,6 +47,8 @@ public static class DependencyInjection
         services.AddSingleton<IExcelImporter, ClosedXmlExcelImporter>();
         services.AddSingleton<IReportPdfGenerator, QuestPdfReportGenerator>();
         services.AddSingleton<IReportMailer, SmtpReportMailer>();
+        // Signs the exam session token. The secret comes from Exam__TokenSecret; without it no exam can start.
+        services.AddSingleton(new ProspectExamTokens(configuration["Exam:TokenSecret"]));
 
         // Evaluations with automatic grading and a deadline controlled by the server (SCRUM-62).
         services.AddScoped<IEvaluationRepository, EvaluationRepository>();

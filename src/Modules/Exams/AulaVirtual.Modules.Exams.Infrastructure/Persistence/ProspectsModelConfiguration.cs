@@ -31,6 +31,7 @@ internal static class ProspectsModelConfiguration
         prospect.Property(item => item.Status).HasColumnName("status").HasMaxLength(30).IsRequired();
         prospect.Property(item => item.AccessCode).HasColumnName("access_code").HasMaxLength(6).IsRequired();
         prospect.Property(item => item.AccessCodeExpiresAt).HasColumnName("access_code_expires_at").IsRequired();
+        prospect.Property(item => item.StudentEmail).HasColumnName("student_email").HasMaxLength(200);
         prospect.Property(item => item.CreatedAt).HasColumnName("created_at").IsRequired();
         prospect.Property(item => item.UpdatedAt).HasColumnName("updated_at");
         prospect.HasIndex(item => item.AccessCode).IsUnique().HasDatabaseName("ux_prospects_access_code");

@@ -90,6 +90,23 @@ public sealed class ProspectTests
     }
 
     [Fact]
+    public void ExamToken_OnlyValidForItsAttempt_UntilTheGraceAfterTheEnd()
+    {
+        var tokens = new AulaVirtual.Modules.Exams.Application.Prospects.ProspectExamTokens("test-secret-for-unit-tests");
+        var attemptId = Guid.NewGuid();
+        var endsAt = Now.AddHours(1);
+        var token = tokens.Issue(attemptId, endsAt);
+
+        Assert.True(tokens.IsValid(token, attemptId, Now));
+        Assert.True(tokens.IsValid(token, attemptId, endsAt.AddHours(2)), "still valid to close an expired exam");
+        Assert.False(tokens.IsValid(token, Guid.NewGuid(), Now), "another attempt");
+        Assert.False(tokens.IsValid(token + "x", attemptId, Now), "tampered signature");
+        Assert.False(tokens.IsValid(token, attemptId, endsAt.AddDays(2)), "expired");
+        Assert.False(tokens.IsValid(null, attemptId, Now), "missing");
+        Assert.False(new AulaVirtual.Modules.Exams.Application.Prospects.ProspectExamTokens("").IsValid(token, attemptId, Now), "no secret");
+    }
+
+    [Fact]
     public void Attempt_NeedsTwentyQuestions_AndExpiresAnHourAfterStart()
     {
         var questions = new List<(Guid QuestionId, string Level)>();

@@ -31,6 +31,7 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                     status = table.Column<string>(type: "character varying(30)", maxLength: 30, nullable: false),
                     access_code = table.Column<string>(type: "character varying(6)", maxLength: 6, nullable: false),
                     access_code_expires_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    student_email = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     updated_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
                 },
