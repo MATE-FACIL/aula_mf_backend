@@ -834,6 +834,414 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                     b.ToTable("exercise_attempts", "exams");
                 });
 
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.Prospect", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccessCode")
+                        .IsRequired()
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("access_code");
+
+                    b.Property<DateTimeOffset>("AccessCodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_code_expires_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Grade")
+                        .HasColumnType("integer")
+                        .HasColumnName("grade");
+
+                    b.Property<string>("GuardianDni")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("guardian_dni");
+
+                    b.Property<string>("GuardianEmail")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("guardian_email");
+
+                    b.Property<string>("GuardianName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("guardian_name");
+
+                    b.Property<string>("SchoolName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("school_name");
+
+                    b.Property<string>("SchoolType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("school_type");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StudentEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("student_email");
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasColumnName("student_name");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospects");
+
+                    b.HasIndex("AccessCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_prospects_access_code");
+
+                    b.HasIndex("GuardianEmail")
+                        .HasDatabaseName("ix_prospects_guardian_email");
+
+                    b.HasIndex("Stage", "Status")
+                        .HasDatabaseName("ix_prospects_stage_status");
+
+                    b.ToTable("prospects", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_prospects_grade", "grade BETWEEN 1 AND 6");
+
+                            t.HasCheckConstraint("ck_prospects_school_type", "school_type IN ('private', 'national')");
+
+                            t.HasCheckConstraint("ck_prospects_stage", "stage IN ('primary', 'secondary')");
+
+                            t.HasCheckConstraint("ck_prospects_status", "status IN ('registered', 'in_test', 'with_result', 'report_generated', 'report_sent', 'enrolled')");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectAnswer", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answered_at");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("level");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<int>("SelectedOption")
+                        .HasColumnType("integer")
+                        .HasColumnName("selected_option");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_answers");
+
+                    b.HasIndex("AttemptId", "QuestionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_prospect_answers_attempt_question");
+
+                    b.ToTable("prospect_answers", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_prospect_answers_option", "selected_option BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectAttempt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Level")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("level");
+
+                    b.Property<Guid>("ProspectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prospect_id");
+
+                    b.PrimitiveCollection<Guid[]>("QuestionIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("question_ids");
+
+                    b.PrimitiveCollection<string[]>("QuestionLevels")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("question_levels");
+
+                    b.Property<int?>("Score")
+                        .HasColumnType("integer")
+                        .HasColumnName("score");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset?>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_attempts");
+
+                    b.HasIndex("ProspectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_prospect_attempts_prospect");
+
+                    b.ToTable("prospect_attempts", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_prospect_attempts_score", "score IS NULL OR score BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("ck_prospect_attempts_status", "status IN ('in_progress', 'submitted')");
+
+                            t.HasCheckConstraint("ck_prospect_attempts_submitted", "(status = 'in_progress' AND submitted_at IS NULL AND score IS NULL AND level IS NULL) OR (status = 'submitted' AND submitted_at IS NOT NULL AND score IS NOT NULL AND level IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("CorrectOption")
+                        .HasColumnType("integer")
+                        .HasColumnName("correct_option");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("Grade")
+                        .HasColumnType("integer")
+                        .HasColumnName("grade");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_archived");
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("level");
+
+                    b.Property<string>("MaterialKind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("material_kind");
+
+                    b.Property<string>("MaterialText")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("material_text");
+
+                    b.Property<string>("MaterialUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("material_url");
+
+                    b.PrimitiveCollection<string[]>("Options")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("options");
+
+                    b.Property<string>("SchoolType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("school_type");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stage");
+
+                    b.Property<string>("Statement")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("statement");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_questions");
+
+                    b.HasIndex("Stage", "Grade", "SchoolType", "Level", "IsArchived")
+                        .HasDatabaseName("ix_prospect_questions_pool");
+
+                    b.ToTable("prospect_questions", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_prospect_questions_correct", "correct_option BETWEEN 0 AND 3");
+
+                            t.HasCheckConstraint("ck_prospect_questions_grade", "grade BETWEEN 1 AND 6");
+
+                            t.HasCheckConstraint("ck_prospect_questions_level", "level IN ('prebasic', 'basic', 'intermediate', 'advanced')");
+
+                            t.HasCheckConstraint("ck_prospect_questions_material", "material_kind IN ('none', 'text', 'chart', 'image', 'video')");
+
+                            t.HasCheckConstraint("ck_prospect_questions_school_type", "school_type IN ('private', 'national')");
+
+                            t.HasCheckConstraint("ck_prospect_questions_stage", "stage IN ('primary', 'secondary')");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectQuestionImport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("payload");
+
+                    b.Property<int>("RowCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_count");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_question_imports");
+
+                    b.ToTable("prospect_question_imports", "exams", t =>
+                        {
+                            t.HasCheckConstraint("ck_prospect_question_imports_status", "status IN ('preview', 'published')");
+                        });
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AttemptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("attempt_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<Guid>("GeneratedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("generated_by_user_id");
+
+                    b.Property<Guid>("ProspectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("prospect_id");
+
+                    b.Property<DateTimeOffset?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("released_at");
+
+                    b.Property<Guid?>("ReleasedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("released_by_user_id");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.Property<Guid?>("SentByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sent_by_user_id");
+
+                    b.Property<string>("SentTo")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("sent_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prospect_reports");
+
+                    b.HasIndex("ProspectId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_prospect_reports_prospect");
+
+                    b.ToTable("prospect_reports", "exams");
+                });
+
             modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Assignments.AssignmentSubmission", b =>
                 {
                     b.HasOne("AulaVirtual.Modules.Exams.Domain.Assignments.Assignment", null)
@@ -916,6 +1324,36 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_exercise_attempts_exercises_exercise_id");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectAnswer", b =>
+                {
+                    b.HasOne("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prospect_answers_attempt");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectAttempt", b =>
+                {
+                    b.HasOne("AulaVirtual.Modules.Exams.Domain.Prospects.Prospect", null)
+                        .WithMany()
+                        .HasForeignKey("ProspectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_prospect_attempts_prospect");
+                });
+
+            modelBuilder.Entity("AulaVirtual.Modules.Exams.Domain.Prospects.ProspectReport", b =>
+                {
+                    b.HasOne("AulaVirtual.Modules.Exams.Domain.Prospects.Prospect", null)
+                        .WithMany()
+                        .HasForeignKey("ProspectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_prospect_reports_prospect");
                 });
 #pragma warning restore 612, 618
         }
