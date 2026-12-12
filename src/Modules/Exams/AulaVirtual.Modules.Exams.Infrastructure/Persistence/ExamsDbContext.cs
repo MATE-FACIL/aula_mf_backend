@@ -2,6 +2,7 @@ using AulaVirtual.Modules.Exams.Domain.Assignments;
 using AulaVirtual.Modules.Exams.Domain.Diagnostics;
 using AulaVirtual.Modules.Exams.Domain.Evaluations;
 using AulaVirtual.Modules.Exams.Domain.Practice;
+using AulaVirtual.Modules.Exams.Domain.Prospects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -24,6 +25,12 @@ public sealed class ExamsDbContext(DbContextOptions<ExamsDbContext> options) : D
     public DbSet<Assignment> Assignments => Set<Assignment>();
     public DbSet<AssignmentSubmission> AssignmentSubmissions => Set<AssignmentSubmission>();
     public DbSet<AssignmentSubmissionVersion> AssignmentSubmissionVersions => Set<AssignmentSubmissionVersion>();
+    public DbSet<Prospect> Prospects => Set<Prospect>();
+    public DbSet<ProspectQuestion> ProspectQuestions => Set<ProspectQuestion>();
+    public DbSet<ProspectAttempt> ProspectAttempts => Set<ProspectAttempt>();
+    public DbSet<ProspectAnswer> ProspectAnswers => Set<ProspectAnswer>();
+    public DbSet<ProspectReport> ProspectReports => Set<ProspectReport>();
+    public DbSet<ProspectQuestionImport> ProspectQuestionImports => Set<ProspectQuestionImport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -83,6 +90,7 @@ public sealed class ExamsDbContext(DbContextOptions<ExamsDbContext> options) : D
         ConfigureDiagnostics(modelBuilder);
         ConfigureEvaluations(modelBuilder);
         ConfigureAssignments(modelBuilder);
+        ProspectsModelConfiguration.Configure(modelBuilder);
     }
 
     // Assignments of a group, deliveries and their versions (SCRUM-65/66).

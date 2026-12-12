@@ -12,8 +12,10 @@ public static class Permissions
     public const string AttendanceManage = "attendance.manage";
     // See the entry diagnostics and confirm the suggested level (SCRUM-48). Administrators and teachers by default.
     public const string DiagnosticsReview = "diagnostics.review";
+    // Prospects' entry test (SCRUM-85 to SCRUM-87): question bank, prospects list and reports. Administrators by default.
+    public const string ProspectsManage = "prospects.manage";
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
-    { CoursesManage, CourseOfferingsManage, InstructorsManage, UsersManage, EnrollmentsManage, AttendanceManage, DiagnosticsReview };
+    { CoursesManage, CourseOfferingsManage, InstructorsManage, UsersManage, EnrollmentsManage, AttendanceManage, DiagnosticsReview, ProspectsManage };
 }
 
 public static class Roles

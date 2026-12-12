@@ -3,8 +3,11 @@ using AulaVirtual.Modules.Enrollments.Application;
 using AulaVirtual.Modules.Exams.Application.Assignments;
 using AulaVirtual.Modules.Exams.Application.Diagnostics;
 using AulaVirtual.Modules.Exams.Application.Evaluations;
+using AulaVirtual.Modules.Exams.Api.Mail;
 using AulaVirtual.Modules.Exams.Application.Practice;
+using AulaVirtual.Modules.Exams.Application.Prospects;
 using AulaVirtual.Modules.Exams.Infrastructure.Persistence;
+using AulaVirtual.Modules.Exams.Infrastructure.Prospects;
 using AulaVirtual.SharedKernel.Application.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,6 +38,15 @@ public static class DependencyInjection
         services.AddScoped<DiagnosticReviewUseCases>();
         // Where the student's diagnostics stand, for the placement in a group (Enrollments, SCRUM-45).
         services.AddScoped<IDiagnosticLevelDirectory, DiagnosticLevelDirectory>();
+
+        // Prospects' entry test without an account (SCRUM-47 to SCRUM-87): the parent registers, the student takes the exam,
+        // the team loads the bank, reviews the prospects and sends the report by email.
+        services.AddScoped<IProspectRepository, ProspectRepository>();
+        services.AddScoped<ProspectRegistrationUseCases>();
+        services.AddScoped<ProspectAdminUseCases>();
+        services.AddSingleton<IExcelImporter, ClosedXmlExcelImporter>();
+        services.AddSingleton<IReportPdfGenerator, QuestPdfReportGenerator>();
+        services.AddSingleton<IReportMailer, SmtpReportMailer>();
 
         // Evaluations with automatic grading and a deadline controlled by the server (SCRUM-62).
         services.AddScoped<IEvaluationRepository, EvaluationRepository>();

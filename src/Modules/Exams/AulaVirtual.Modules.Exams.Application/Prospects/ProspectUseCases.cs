@@ -1,0 +1,607 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using AulaVirtual.Modules.Exams.Application.Diagnostics;
+using AulaVirtual.Modules.Exams.Domain.Prospects;
+
+namespace AulaVirtual.Modules.Exams.Application.Prospects;
+
+public static class ProspectText
+{
+    /// <summary>Lowercase, no accents, trimmed: for comparing words typed in Spanish.</summary>
+    public static string Fold(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+        var decomposed = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        return new string(decomposed.Where(character => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(character) != UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    public static string NormalizeEmail(string? value) => (value ?? string.Empty).Trim().ToLowerInvariant();
+}
+
+/// <summary>Finishes an attempt: scores it and moves the prospect to «con resultado».</summary>
+internal static class ProspectGrading
+{
+    public static async Task FinalizeAsync(IProspectRepository repository, ProspectAttempt attempt, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var answers = (await repository.GetAnswersAsync(attempt.Id, cancellationToken)).ToDictionary(answer => answer.QuestionId);
+        var items = attempt.QuestionIds
+            .Select((id, index) => (Level: attempt.QuestionLevels[index], IsCorrect: answers.TryGetValue(id, out var own) && own.IsCorrect))
+            .ToArray();
+        attempt.Submit(ProspectScoring.Score(items), now);
+        var prospect = await repository.GetProspectAsync(attempt.ProspectId, cancellationToken);
+        prospect?.MoveTo(ProspectStatuses.WithResult, now);
+        await repository.SaveChangesAsync(cancellationToken);
+    }
+}
+
+// The student's exam, without an account (SCRUM-47/49): the parent registers, then the student enters with the
+// parent's email or the access code. The session only lasts the exam; there is no login after submitting.
+public sealed class ProspectRegistrationUseCases(IProspectRepository repository, TimeProvider timeProvider)
+{
+    private const int MaxCodeAttempts = 5;
+    private const string NotAvailable = "Este examen no está disponible.";
+
+    /// <summary>Stores the prospect with status «Registrado» and an access code valid one month. Does not start the test.</summary>
+    public async Task<ProspectOutcome<RegistrationResult>> RegisterAsync(RegistrationRequest request, CancellationToken cancellationToken)
+    {
+        var guardian = request.Guardian;
+        var student = request.Student;
+        if (guardian is null || student is null)
+            return ProspectOutcome<RegistrationResult>.Invalid("Faltan los datos del padre o del alumno.");
+
+        var now = timeProvider.GetUtcNow();
+        for (var attempt = 1; attempt <= MaxCodeAttempts; attempt++)
+        {
+            Prospect prospect;
+            try
+            {
+                prospect = Prospect.Register(Guid.NewGuid(), guardian.Name, guardian.Email, guardian.Dni, student.Name, student.Stage,
+                    student.Grade ?? 0, student.SchoolType, student.SchoolName, ProspectAccessCodes.Generate(), now);
+            }
+            catch (ArgumentException exception)
+            {
+                return ProspectOutcome<RegistrationResult>.Invalid(exception.Message);
+            }
+
+            repository.Add(prospect);
+            if (await repository.TrySaveChangesAsync(cancellationToken))
+                return ProspectOutcome<RegistrationResult>.Ok(new RegistrationResult(prospect.Id, prospect.AccessCode));
+        }
+
+        return ProspectOutcome<RegistrationResult>.Conflict("No pudimos generar el código de acceso. Inténtalo otra vez.");
+    }
+
+    /// <summary>Opens the exam for the prospect, or returns the one under way. Only one attempt per prospect.</summary>
+    public async Task<ProspectOutcome<SessionResult>> SessionAsync(SessionRequest request, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var code = ProspectAccessCodes.Normalize(request.AccessCode);
+        var email = ProspectText.NormalizeEmail(request.Email);
+
+        Prospect? prospect;
+        if (code.Length > 0)
+        {
+            prospect = await repository.FindByAccessCodeAsync(code, cancellationToken);
+            if (prospect is null || prospect.AccessCodeExpiresAt <= now)
+                return ProspectOutcome<SessionResult>.NotFound("El código no es válido o ya venció. Pide uno nuevo.");
+        }
+        else if (email.Length > 0)
+        {
+            prospect = await repository.FindLatestByGuardianEmailAsync(email, cancellationToken);
+            if (prospect is null) return ProspectOutcome<SessionResult>.NotFound("No encontramos un registro con ese correo.");
+        }
+        else
+        {
+            return ProspectOutcome<SessionResult>.Invalid("Escribe el correo del padre o el código de acceso.");
+        }
+
+        var existing = await repository.GetAttemptForProspectAsync(prospect.Id, cancellationToken);
+        if (existing is not null) return await ResumeAsync(existing, prospect, now, cancellationToken);
+
+        var bank = await repository.GetActiveBankAsync(prospect.Stage, prospect.Grade, prospect.SchoolType, cancellationToken);
+        var picked = new List<(Guid QuestionId, string Level)>();
+        foreach (var level in ProspectLevels.All)
+        {
+            var pool = bank.Where(question => question.Level == level).Select(question => question.Id).ToArray();
+            if (pool.Length < ProspectRules.QuestionsPerLevel)
+                return ProspectOutcome<SessionResult>.Conflict(
+                    $"Todavía no hay suficientes preguntas de nivel {DiagnosticLabels.Level(level)} para este alumno. Avisa al equipo.");
+            Random.Shared.Shuffle(pool);
+            picked.AddRange(pool.Take(ProspectRules.QuestionsPerLevel).Select(id => (id, level)));
+        }
+
+        var attempt = ProspectAttempt.Start(Guid.NewGuid(), prospect.Id, picked, now);
+        prospect.MoveTo(ProspectStatuses.InTest, now);
+        repository.Add(attempt);
+        if (await repository.TrySaveChangesAsync(cancellationToken))
+            return ProspectOutcome<SessionResult>.Ok(ToSession(attempt, prospect));
+
+        // Two tabs started at the same time: the other one won, continue with it.
+        var winner = await repository.GetAttemptForProspectAsync(prospect.Id, cancellationToken);
+        var fresh = await repository.GetProspectAsync(prospect.Id, cancellationToken);
+        if (winner is null || fresh is null) return ProspectOutcome<SessionResult>.Conflict("No pudimos iniciar el examen. Inténtalo otra vez.");
+        return await ResumeAsync(winner, fresh, now, cancellationToken);
+    }
+
+    public async Task<ProspectOutcome<AttemptView>> GetAttemptAsync(Guid attemptId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
+        if (attempt is null) return ProspectOutcome<AttemptView>.NotFound(NotAvailable);
+        if (attempt.IsOpen && attempt.IsExpired(now)) await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
+
+        var questions = (await repository.GetQuestionsAsync(attempt.QuestionIds, cancellationToken)).ToDictionary(question => question.Id);
+        var answers = (await repository.GetAnswersAsync(attempt.Id, cancellationToken)).ToDictionary(answer => answer.QuestionId);
+        var views = new List<AttemptQuestionView>();
+        for (var index = 0; index < attempt.QuestionIds.Length; index++)
+        {
+            var id = attempt.QuestionIds[index];
+            if (!questions.TryGetValue(id, out var question)) continue;
+            var level = attempt.QuestionLevels[index];
+            var selected = answers.TryGetValue(id, out var own) ? own.SelectedOption : (int?)null;
+            views.Add(new AttemptQuestionView(id, index + 1, level, DiagnosticLabels.Level(level), question.Statement, question.Options,
+                new MaterialView(question.MaterialKind, question.MaterialText, question.MaterialUrl), selected));
+        }
+
+        return ProspectOutcome<AttemptView>.Ok(new AttemptView(attempt.Id, attempt.Status, attempt.StartedAt, attempt.EndsAt,
+            answers.Count, attempt.QuestionIds.Length, views));
+    }
+
+    /// <summary>Saves or changes the answer to one question. Expired attempts are submitted instead.</summary>
+    public async Task<ProspectOutcome<SavedAnswer>> AnswerAsync(Guid attemptId, Guid questionId, int option, CancellationToken cancellationToken)
+    {
+        if (option < 0 || option >= ProspectRules.OptionsPerQuestion)
+            return ProspectOutcome<SavedAnswer>.Invalid("Elige una de las cuatro opciones.");
+        var now = timeProvider.GetUtcNow();
+        var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
+        if (attempt is null) return ProspectOutcome<SavedAnswer>.NotFound(NotAvailable);
+        if (!attempt.IsOpen) return ProspectOutcome<SavedAnswer>.Conflict("Este examen ya fue enviado.");
+        if (attempt.IsExpired(now))
+        {
+            await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
+            return ProspectOutcome<SavedAnswer>.Conflict("Se acabó el tiempo: el examen se envió solo.");
+        }
+        if (!attempt.QuestionIds.Contains(questionId)) return ProspectOutcome<SavedAnswer>.NotFound("La pregunta no pertenece a este examen.");
+
+        var question = (await repository.GetQuestionsAsync([questionId], cancellationToken)).FirstOrDefault();
+        if (question is null) return ProspectOutcome<SavedAnswer>.NotFound("La pregunta ya no está disponible.");
+
+        var isCorrect = question.CorrectOption == option;
+        var answer = await repository.GetAnswerAsync(attemptId, questionId, cancellationToken);
+        if (answer is null) repository.Add(ProspectAnswer.Record(Guid.NewGuid(), attempt, questionId, option, isCorrect, now));
+        else answer.Change(option, isCorrect, now);
+
+        if (!await repository.TrySaveChangesAsync(cancellationToken))
+            return ProspectOutcome<SavedAnswer>.Conflict("No se guardó la respuesta. Inténtalo otra vez.");
+        var answered = await repository.CountAnswersAsync(attemptId, cancellationToken);
+        return ProspectOutcome<SavedAnswer>.Ok(new SavedAnswer(questionId, option, answered, attempt.QuestionIds.Length));
+    }
+
+    /// <summary>Finishes the exam. Asking again after it ended returns the same answer.</summary>
+    public async Task<ProspectOutcome<SubmitResult>> SubmitAsync(Guid attemptId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var attempt = await repository.GetAttemptAsync(attemptId, cancellationToken);
+        if (attempt is null) return ProspectOutcome<SubmitResult>.NotFound(NotAvailable);
+        if (attempt.IsOpen) await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
+        return ProspectOutcome<SubmitResult>.Ok(new SubmitResult(true));
+    }
+
+    private async Task<ProspectOutcome<SessionResult>> ResumeAsync(ProspectAttempt attempt, Prospect prospect, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        if (!attempt.IsOpen) return ProspectOutcome<SessionResult>.Conflict("Este examen ya fue enviado.");
+        if (attempt.IsExpired(now))
+        {
+            await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
+            return ProspectOutcome<SessionResult>.Conflict("El tiempo del examen ya terminó.");
+        }
+        return ProspectOutcome<SessionResult>.Ok(ToSession(attempt, prospect));
+    }
+
+    private static SessionResult ToSession(ProspectAttempt attempt, Prospect prospect) => new(
+        attempt.Id,
+        new SessionStudent(prospect.StudentName, prospect.Stage, DiagnosticLabels.Stage(prospect.Stage), prospect.Grade),
+        new SessionSchool(prospect.SchoolType, prospect.SchoolType == ProspectSchoolTypes.Private ? "Particular" : "Nacional", prospect.SchoolName),
+        attempt.StartedAt,
+        attempt.EndsAt);
+}
+
+// The team's side (SCRUM-85 to SCRUM-87): question bank, prospects list and detail, reports and manual sending.
+// Requires `prospects.manage`.
+public sealed class ProspectAdminUseCases(
+    IProspectRepository repository,
+    IExcelImporter importer,
+    IReportPdfGenerator pdfGenerator,
+    IReportMailer mailer,
+    TimeProvider timeProvider)
+{
+    public const int MaxImportRows = 500;
+    public const long MaxImportBytes = 5L * 1024 * 1024;
+    public const int MaxPageSize = 100;
+    private const int StrengthPercent = 80;
+    private const int WeaknessPercent = 40;
+
+    private static readonly string[] RequiredHeaders =
+        ["etapa", "grado", "tipo_colegio", "nivel", "enunciado", "alternativa_a", "alternativa_b", "alternativa_c", "alternativa_d", "respuesta_correcta"];
+
+    // Spanish words and codes accepted in the file (compared without accents).
+    private static readonly Dictionary<string, string> StageWords = new(StringComparer.Ordinal)
+    {
+        ["primaria"] = ProspectStages.Primary, ["primary"] = ProspectStages.Primary,
+        ["secundaria"] = ProspectStages.Secondary, ["secondary"] = ProspectStages.Secondary
+    };
+
+    private static readonly Dictionary<string, string> SchoolWords = new(StringComparer.Ordinal)
+    {
+        ["particular"] = ProspectSchoolTypes.Private, ["private"] = ProspectSchoolTypes.Private,
+        ["nacional"] = ProspectSchoolTypes.National, ["national"] = ProspectSchoolTypes.National
+    };
+
+    private static readonly Dictionary<string, string> LevelWords = new(StringComparer.Ordinal)
+    {
+        ["prebasico"] = "prebasic", ["prebasic"] = "prebasic",
+        ["basico"] = "basic", ["basic"] = "basic",
+        ["intermedio"] = "intermediate", ["intermediate"] = "intermediate",
+        ["avanzado"] = "advanced", ["advanced"] = "advanced"
+    };
+
+    private static readonly Dictionary<string, string> MaterialWords = new(StringComparer.Ordinal)
+    {
+        [""] = ProspectMaterialKinds.None, ["ninguno"] = ProspectMaterialKinds.None, ["none"] = ProspectMaterialKinds.None,
+        ["texto"] = ProspectMaterialKinds.Text, ["text"] = ProspectMaterialKinds.Text,
+        ["grafica"] = ProspectMaterialKinds.Chart, ["grafico"] = ProspectMaterialKinds.Chart, ["chart"] = ProspectMaterialKinds.Chart,
+        ["imagen"] = ProspectMaterialKinds.Image, ["image"] = ProspectMaterialKinds.Image,
+        ["video"] = ProspectMaterialKinds.Video
+    };
+
+    public async Task<ProspectOutcome<IReadOnlyList<BankQuestionView>>> GetBankAsync(string? stage, CancellationToken cancellationToken)
+    {
+        string? parsed = null;
+        if (!string.IsNullOrWhiteSpace(stage))
+        {
+            parsed = ProspectStages.Parse(stage);
+            if (parsed is null) return ProspectOutcome<IReadOnlyList<BankQuestionView>>.Invalid("La etapa es «primary» o «secondary».");
+        }
+        var questions = await repository.GetBankAsync(parsed, cancellationToken);
+        return ProspectOutcome<IReadOnlyList<BankQuestionView>>.Ok(questions.Select(ToBankView).ToArray());
+    }
+
+    public async Task<ProspectOutcome<BankQuestionView>> CreateQuestionAsync(ProspectQuestionContent content, CancellationToken cancellationToken)
+    {
+        ProspectQuestion question;
+        try
+        {
+            question = ProspectQuestion.Create(Guid.NewGuid(), content, timeProvider.GetUtcNow());
+        }
+        catch (ArgumentException exception)
+        {
+            return ProspectOutcome<BankQuestionView>.Invalid(exception.Message);
+        }
+        repository.Add(question);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<BankQuestionView>.Ok(ToBankView(question));
+    }
+
+    /// <summary>Replaces a published question. Tests already under way keep what they answered.</summary>
+    public async Task<ProspectOutcome<BankQuestionView>> UpdateQuestionAsync(Guid questionId, ProspectQuestionContent content,
+        CancellationToken cancellationToken)
+    {
+        var question = await repository.GetBankQuestionAsync(questionId, cancellationToken);
+        if (question is null) return ProspectOutcome<BankQuestionView>.NotFound("No encontramos esa pregunta.");
+        try
+        {
+            question.Replace(content, timeProvider.GetUtcNow());
+        }
+        catch (ArgumentException exception)
+        {
+            return ProspectOutcome<BankQuestionView>.Invalid(exception.Message);
+        }
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<BankQuestionView>.Ok(ToBankView(question));
+    }
+
+    /// <summary>Reads the file and validates every row. Stores the import only when all rows are valid.</summary>
+    public async Task<ProspectOutcome<ImportPreview>> ImportAsync(string fileName, long length, Stream stream, Guid userId,
+        CancellationToken cancellationToken)
+    {
+        if (!fileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+            return ProspectOutcome<ImportPreview>.Invalid("Sube un archivo .xlsx de la plantilla.");
+        if (length > MaxImportBytes) return ProspectOutcome<ImportPreview>.Invalid("El archivo pasa de 5 MB.");
+
+        ExcelImport sheet;
+        try
+        {
+            sheet = importer.Read(stream);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProspectOutcome<ImportPreview>.Invalid("No pudimos leer el Excel. Revisa que sea la plantilla .xlsx.");
+        }
+
+        var missing = RequiredHeaders.Where(header => !sheet.Headers.Contains(header)).ToArray();
+        if (missing.Length > 0)
+            return ProspectOutcome<ImportPreview>.Invalid("Faltan columnas en la primera fila: " + string.Join(", ", missing) + ".");
+        if (sheet.Rows.Count > MaxImportRows)
+            return ProspectOutcome<ImportPreview>.Invalid($"La plantilla admite como máximo {MaxImportRows} filas.");
+
+        var errors = new List<ImportRowError>();
+        var questions = new List<ProspectQuestionContent>();
+        foreach (var row in sheet.Rows)
+        {
+            var (content, error) = ParseRow(row);
+            if (content is null) errors.Add(new ImportRowError(row.Number, error ?? "Fila no válida."));
+            else questions.Add(content);
+        }
+
+        if (errors.Count > 0)
+            return ProspectOutcome<ImportPreview>.Ok(new ImportPreview(null, sheet.Rows.Count, errors, questions));
+
+        var import = ProspectQuestionImport.Create(Guid.NewGuid(), userId, JsonSerializer.Serialize(questions), questions.Count,
+            timeProvider.GetUtcNow());
+        repository.Add(import);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<ImportPreview>.Ok(new ImportPreview(import.Id, questions.Count, errors, questions));
+    }
+
+    /// <summary>Adds the validated questions of a preview to the bank.</summary>
+    public async Task<ProspectOutcome<PublishResult>> PublishImportAsync(Guid importId, CancellationToken cancellationToken)
+    {
+        var import = await repository.GetImportAsync(importId, cancellationToken);
+        if (import is null) return ProspectOutcome<PublishResult>.NotFound("No encontramos esa importación.");
+        if (import.Status != ProspectQuestionImport.Preview) return ProspectOutcome<PublishResult>.Conflict("Esta importación ya se publicó.");
+
+        var contents = JsonSerializer.Deserialize<List<ProspectQuestionContent>>(import.Payload) ?? [];
+        var now = timeProvider.GetUtcNow();
+        try
+        {
+            foreach (var content in contents) repository.Add(ProspectQuestion.Create(Guid.NewGuid(), content, now));
+        }
+        catch (ArgumentException exception)
+        {
+            return ProspectOutcome<PublishResult>.Invalid(exception.Message);
+        }
+        import.Publish();
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<PublishResult>.Ok(new PublishResult(contents.Count));
+    }
+
+    public async Task<ProspectOutcome<ProspectPage>> ListAsync(ProspectFilter filter, CancellationToken cancellationToken)
+    {
+        string? stage = null;
+        if (!string.IsNullOrWhiteSpace(filter.Stage))
+        {
+            stage = ProspectStages.Parse(filter.Stage);
+            if (stage is null) return ProspectOutcome<ProspectPage>.Invalid("La etapa es «primary» o «secondary».");
+        }
+        string? status = null;
+        if (!string.IsNullOrWhiteSpace(filter.Status))
+        {
+            status = ProspectStatuses.All.FirstOrDefault(code => code == filter.Status.Trim());
+            if (status is null) return ProspectOutcome<ProspectPage>.Invalid("El estado no existe.");
+        }
+
+        var page = Math.Max(1, filter.Page);
+        var pageSize = Math.Clamp(filter.PageSize, 1, MaxPageSize);
+        var normalized = new ProspectFilter(stage, status, filter.Search, page, pageSize);
+        var (items, total) = await repository.SearchProspectsAsync(normalized, cancellationToken);
+        var ids = items.Select(item => item.Id).ToArray();
+        var attempts = (await repository.GetAttemptsOfProspectsAsync(ids, cancellationToken)).ToDictionary(attempt => attempt.ProspectId);
+        var reports = (await repository.GetReportMetaAsync(ids, cancellationToken)).ToDictionary(report => report.ProspectId);
+
+        return ProspectOutcome<ProspectPage>.Ok(new ProspectPage(
+            items.Select(item => Summary(item, attempts.GetValueOrDefault(item.Id), reports.GetValueOrDefault(item.Id))).ToArray(),
+            page, pageSize, total));
+    }
+
+    public async Task<ProspectOutcome<ProspectDetail>> GetDetailAsync(Guid prospectId, CancellationToken cancellationToken)
+    {
+        var prospect = await repository.GetProspectAsync(prospectId, cancellationToken);
+        if (prospect is null) return ProspectOutcome<ProspectDetail>.NotFound("No encontramos a ese alumno.");
+        var attempt = await repository.GetAttemptForProspectAsync(prospectId, cancellationToken);
+        var report = (await repository.GetReportMetaAsync([prospectId], cancellationToken)).FirstOrDefault();
+        var detail = attempt is null ? null : await BuildAttemptDetailAsync(attempt, cancellationToken);
+
+        return ProspectOutcome<ProspectDetail>.Ok(new ProspectDetail(
+            Summary(prospect, attempt, report),
+            prospect.AccessCode,
+            prospect.AccessCodeExpiresAt,
+            detail,
+            report is null ? null : InfoOf(prospectId, report)));
+    }
+
+    /// <summary>Generates the PDF of a finished exam and stores it, replacing any previous one.</summary>
+    public async Task<ProspectOutcome<ReportInfo>> GenerateReportAsync(Guid prospectId, Guid userId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var prospect = await repository.GetProspectAsync(prospectId, cancellationToken);
+        if (prospect is null) return ProspectOutcome<ReportInfo>.NotFound("No encontramos a ese alumno.");
+        var attempt = await repository.GetAttemptForProspectAsync(prospectId, cancellationToken);
+        if (attempt is not null && attempt.IsOpen && attempt.IsExpired(now))
+            await ProspectGrading.FinalizeAsync(repository, attempt, now, cancellationToken);
+        if (attempt is null || attempt.IsOpen) return ProspectOutcome<ReportInfo>.Conflict("El alumno todavía no envía su examen.");
+
+        var data = await BuildReportDataAsync(prospect, attempt, now, cancellationToken);
+        var bytes = pdfGenerator.Generate(data);
+
+        var report = await repository.GetReportAsync(prospectId, cancellationToken);
+        if (report is null)
+        {
+            report = ProspectReport.Create(Guid.NewGuid(), prospectId, attempt.Id, bytes, userId, now);
+            repository.Add(report);
+        }
+        else
+        {
+            report.Regenerate(attempt.Id, bytes, userId, now);
+        }
+        if (prospect.Status == ProspectStatuses.WithResult) prospect.MoveTo(ProspectStatuses.ReportGenerated, now);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<ReportInfo>.Ok(InfoOf(prospectId, report));
+    }
+
+    /// <summary>Publishes the result in the parent's portal. Separate from the email: releasing does not send anything.</summary>
+    public async Task<ProspectOutcome<ReportInfo>> ReleaseReportAsync(Guid prospectId, Guid userId, CancellationToken cancellationToken)
+    {
+        var report = await repository.GetReportAsync(prospectId, cancellationToken);
+        if (report is null) return ProspectOutcome<ReportInfo>.Conflict("Primero genera el PDF del informe.");
+        report.Release(userId, timeProvider.GetUtcNow());
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<ReportInfo>.Ok(InfoOf(prospectId, report));
+    }
+
+    /// <summary>The stored PDF, for the admin's «Abrir PDF».</summary>
+    public async Task<ProspectOutcome<ReportFile>> GetReportFileAsync(Guid prospectId, CancellationToken cancellationToken)
+    {
+        var report = await repository.GetReportAsync(prospectId, cancellationToken);
+        if (report is null) return ProspectOutcome<ReportFile>.NotFound("Ese alumno todavía no tiene PDF.");
+        return ProspectOutcome<ReportFile>.Ok(new ReportFile(report.Content, $"diagnostico-{prospectId}.pdf"));
+    }
+
+    /// <summary>Manual sending to the parent's email. Recorded with who sent it and to which address.</summary>
+    public async Task<ProspectOutcome<ReportInfo>> SendReportAsync(Guid prospectId, Guid userId, CancellationToken cancellationToken)
+    {
+        if (!mailer.IsConfigured)
+            return ProspectOutcome<ReportInfo>.Unavailable(
+                "El correo no está configurado en el servidor. Revisa las variables Smtp__ y vuelve a intentar.");
+        var prospect = await repository.GetProspectAsync(prospectId, cancellationToken);
+        if (prospect is null) return ProspectOutcome<ReportInfo>.NotFound("No encontramos a ese alumno.");
+        var report = await repository.GetReportAsync(prospectId, cancellationToken);
+        if (report is null) return ProspectOutcome<ReportInfo>.Conflict("Primero genera el PDF del informe.");
+
+        try
+        {
+            await mailer.SendAsync(prospect.GuardianEmail, prospect.GuardianName,
+                $"Resultado del diagnóstico de {prospect.StudentName}",
+                $"Hola, {prospect.GuardianName}. Adjuntamos el informe del diagnóstico de {prospect.StudentName}.",
+                $"diagnostico-{prospect.Id}.pdf", report.Content, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return ProspectOutcome<ReportInfo>.Unavailable("No se pudo enviar el correo. Revisa la configuración SMTP y vuelve a intentar.");
+        }
+
+        var now = timeProvider.GetUtcNow();
+        report.MarkSent(userId, prospect.GuardianEmail, now);
+        prospect.MoveTo(ProspectStatuses.ReportSent, now);
+        await repository.SaveChangesAsync(cancellationToken);
+        return ProspectOutcome<ReportInfo>.Ok(InfoOf(prospectId, report));
+    }
+
+    private static ReportInfo InfoOf(Guid prospectId, ProspectReport report) => new(report.GeneratedAt, report.SentAt, report.SentTo,
+        report.ReleasedAt, PdfUrlOf(prospectId));
+
+    private static ReportInfo InfoOf(Guid prospectId, ProspectReportMeta report) => new(report.GeneratedAt, report.SentAt, report.SentTo,
+        report.ReleasedAt, PdfUrlOf(prospectId));
+
+    private static string PdfUrlOf(Guid prospectId) => $"/api/v1/admin/prospects/{prospectId}/report/pdf";
+
+    private async Task<AttemptDetail> BuildAttemptDetailAsync(ProspectAttempt attempt, CancellationToken cancellationToken)
+    {
+        var review = await BuildReviewAsync(attempt, cancellationToken);
+        var score = ProspectScoring.Score(review.Select(line => (line.Level, line.IsCorrect)).ToArray());
+        return new AttemptDetail(attempt.Id, attempt.Status, attempt.StartedAt, attempt.EndsAt, attempt.SubmittedAt, attempt.Score,
+            attempt.Level, attempt.Level is null ? null : DiagnosticLabels.Level(attempt.Level),
+            score.Levels.Select(line => new LevelResult(line.Level, DiagnosticLabels.Level(line.Level), line.Correct, line.Total)).ToArray(),
+            review);
+    }
+
+    private async Task<IReadOnlyList<AnswerReview>> BuildReviewAsync(ProspectAttempt attempt, CancellationToken cancellationToken)
+    {
+        var questions = (await repository.GetQuestionsAsync(attempt.QuestionIds, cancellationToken)).ToDictionary(question => question.Id);
+        var answers = (await repository.GetAnswersAsync(attempt.Id, cancellationToken)).ToDictionary(answer => answer.QuestionId);
+        var review = new List<AnswerReview>();
+        for (var index = 0; index < attempt.QuestionIds.Length; index++)
+        {
+            var id = attempt.QuestionIds[index];
+            if (!questions.TryGetValue(id, out var question)) continue;
+            answers.TryGetValue(id, out var own);
+            review.Add(new AnswerReview(index + 1, attempt.QuestionLevels[index], DiagnosticLabels.Level(attempt.QuestionLevels[index]),
+                question.Statement, question.Options, question.CorrectOption, own?.SelectedOption, own?.IsCorrect ?? false));
+        }
+        return review;
+    }
+
+    private async Task<ProspectReportData> BuildReportDataAsync(Prospect prospect, ProspectAttempt attempt, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var review = await BuildReviewAsync(attempt, cancellationToken);
+        var score = ProspectScoring.Score(review.Select(line => (line.Level, line.IsCorrect)).ToArray());
+        var levels = score.Levels.Select(line => new ProspectReportLevel(DiagnosticLabels.Level(line.Level), line.Correct, line.Total)).ToArray();
+        var strengths = score.Levels
+            .Where(line => Percent(line) >= StrengthPercent)
+            .Select(line => $"{DiagnosticLabels.Level(line.Level)}: {line.Correct} de {line.Total} aciertos")
+            .ToArray();
+        var weaknesses = score.Levels
+            .Where(line => Percent(line) <= WeaknessPercent)
+            .Select(line => $"{DiagnosticLabels.Level(line.Level)}: {line.Correct} de {line.Total} aciertos")
+            .ToArray();
+
+        return new ProspectReportData(prospect.GuardianName, prospect.StudentName, DiagnosticLabels.Stage(prospect.Stage), prospect.Grade,
+            prospect.SchoolType == ProspectSchoolTypes.Private ? "Particular" : "Nacional", prospect.SchoolName, score.Points,
+            DiagnosticLabels.Level(score.Level), levels, strengths, weaknesses, now);
+    }
+
+    private static int Percent(ProspectLevelCount line) => line.Total == 0 ? 0 : line.Correct * 100 / line.Total;
+
+    /// <summary>Parses one row of the bank file. Returns the error message when the row is not valid.</summary>
+    private static (ProspectQuestionContent? Content, string? Error) ParseRow(ImportedCells row)
+    {
+        string Cell(string key) => row.Cells.GetValueOrDefault(key) ?? string.Empty;
+
+        var stage = Map(Cell("etapa"), StageWords);
+        if (stage is null) return (null, "la etapa debe ser «primaria» o «secundaria».");
+        if (!int.TryParse(Cell("grado"), NumberStyles.None, CultureInfo.InvariantCulture, out var grade))
+            return (null, "el grado debe ser un número.");
+        var schoolType = Map(Cell("tipo_colegio"), SchoolWords);
+        if (schoolType is null) return (null, "el tipo de colegio es «particular» o «nacional».");
+        var level = Map(Cell("nivel"), LevelWords);
+        if (level is null) return (null, "el nivel es «prebásico», «básico», «intermedio» o «avanzado».");
+
+        var correct = Cell("respuesta_correcta").ToUpperInvariant() switch
+        {
+            "A" or "1" => 0,
+            "B" or "2" => 1,
+            "C" or "3" => 2,
+            "D" or "4" => 3,
+            _ => -1
+        };
+        if (correct < 0) return (null, "la respuesta correcta es A, B, C o D.");
+
+        var kind = Map(Cell("material_tipo"), MaterialWords);
+        if (kind is null) return (null, "el tipo de material es «ninguno», «texto», «gráfica», «imagen» o «video».");
+
+        // One «material» column: the text itself when the type is «texto», otherwise the link.
+        var material = Cell("material");
+        var isText = kind == ProspectMaterialKinds.Text;
+        var content = new ProspectQuestionContent(
+            stage, grade, schoolType, level, Cell("enunciado"),
+            new[] { Cell("alternativa_a"), Cell("alternativa_b"), Cell("alternativa_c"), Cell("alternativa_d") },
+            correct, kind,
+            isText && material.Length > 0 ? material : null,
+            !isText && material.Length > 0 ? material : null);
+
+        try
+        {
+            ProspectQuestion.Validate(content);
+        }
+        catch (ArgumentException exception)
+        {
+            return (null, exception.Message);
+        }
+        return (content, null);
+    }
+
+    private static string? Map(string value, Dictionary<string, string> words) =>
+        words.TryGetValue(ProspectText.Fold(value), out var code) ? code : null;
+
+    private static BankQuestionView ToBankView(ProspectQuestion question) => new(question.Id, question.Stage, question.Grade, question.SchoolType,
+        question.Level, question.Statement, question.Options, question.CorrectOption,
+        new MaterialView(question.MaterialKind, question.MaterialText, question.MaterialUrl));
+
+    private static ProspectListItem Summary(Prospect prospect, ProspectAttempt? attempt, ProspectReportMeta? report) => new(
+        prospect.Id, prospect.StudentName, prospect.GuardianName, prospect.GuardianEmail, prospect.Stage,
+        DiagnosticLabels.Stage(prospect.Stage), prospect.Grade, prospect.SchoolType, prospect.SchoolName, prospect.Status,
+        prospect.CreatedAt, attempt?.Score, attempt?.Level, report is not null);
+}

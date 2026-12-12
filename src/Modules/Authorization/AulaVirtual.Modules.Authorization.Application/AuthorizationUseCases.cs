@@ -92,7 +92,8 @@ public sealed class CatalogProvisioner(IAuthorizationRepository repository)
             (Permissions.UsersManage, "Manage users and families"),
             (Permissions.EnrollmentsManage, "Manage enrollments"),
             (Permissions.AttendanceManage, "Take attendance in any class"),
-            (Permissions.DiagnosticsReview, "Review entry diagnostics and confirm levels")
+            (Permissions.DiagnosticsReview, "Review entry diagnostics and confirm levels"),
+            (Permissions.ProspectsManage, "Manage prospects' entry test, question bank and reports")
         })
         {
             var permission = await EnsurePermissionAsync(code, name, cancellationToken);
