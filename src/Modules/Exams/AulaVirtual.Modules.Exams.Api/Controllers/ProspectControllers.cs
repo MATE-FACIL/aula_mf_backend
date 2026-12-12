@@ -98,10 +98,6 @@ public sealed class PublicProspectDiagnosticsController(ProspectRegistrationUseC
     public async Task<IActionResult> StudentEmail(Guid attemptId, [FromBody] ProspectStudentEmailRequest request, CancellationToken cancellationToken) =>
         ToResult(await useCases.SetStudentEmailAsync(attemptId, ExamToken(), request.Email, request.Age, cancellationToken));
 
-    /// <summary>Marker: the parent's sign-in to see results is not defined yet.</summary>
-    [HttpPost("guardian/results")]
-    public IActionResult GuardianResults() => Problem(statusCode: StatusCodes.Status501NotImplemented, title: "Pendiente",
-        detail: "El ingreso del padre para ver resultados todavía no está definido.");
 }
 
 // The team's question bank for the prospects' exam (SCRUM-85).
@@ -186,5 +182,37 @@ public sealed class ProspectAdminController(ProspectAdminUseCases useCases) : Pr
     {
         if (!TryGetUser(out var userId)) return Unauthenticated();
         return ToResult(await useCases.SendReportAsync(prospectId, userId, cancellationToken));
+    }
+}
+
+public sealed record GuardianSignInRequest(string? Email, string? AccessCode);
+
+// The parent's entry and portal (SCRUM-48, SCRUM-88): email plus access code, then a Bearer portal token.
+[ApiController]
+[ApiVersion(1)]
+[AllowAnonymous]
+[Route("api/v{version:apiVersion}/public/diagnostics/guardian")]
+public sealed class PublicProspectGuardianController(ProspectGuardianUseCases useCases) : ProspectControllerBase
+{
+    [HttpPost("session")]
+    public async Task<IActionResult> SignIn([FromBody] GuardianSignInRequest request, CancellationToken cancellationToken) =>
+        ToResult(await useCases.SignInAsync(request.Email, request.AccessCode, cancellationToken));
+
+    [HttpGet("portal")]
+    public async Task<IActionResult> Portal(CancellationToken cancellationToken) =>
+        ToResult(await useCases.PortalAsync(BearerToken(), cancellationToken));
+
+    [HttpGet("portal/report.pdf")]
+    public async Task<IActionResult> Report(CancellationToken cancellationToken)
+    {
+        var outcome = await useCases.ReportAsync(BearerToken(), cancellationToken);
+        if (outcome.Status != ProspectResultStatus.Ok || outcome.Value is null) return ToResult(outcome);
+        return File(outcome.Value.Content, "application/pdf", outcome.Value.FileName);
+    }
+
+    private string? BearerToken()
+    {
+        var header = Request.Headers.Authorization.ToString();
+        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
     }
 }

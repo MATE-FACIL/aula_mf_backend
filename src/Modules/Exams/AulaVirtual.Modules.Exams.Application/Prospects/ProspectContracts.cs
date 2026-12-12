@@ -249,7 +249,7 @@ public interface IExcelImporter
     ExcelImport Read(Stream stream);
 }
 
-public sealed record ProspectReportLevel(string Label, int Correct, int Total);
+public sealed record ProspectReportLevel(string Code, string Label, int Correct, int Total);
 
 public sealed record ProspectReportData(
     string GuardianName,
@@ -259,10 +259,10 @@ public sealed record ProspectReportData(
     string SchoolTypeLabel,
     string SchoolName,
     int Score,
+    string LevelCode,
     string LevelLabel,
     IReadOnlyList<ProspectReportLevel> Levels,
-    IReadOnlyList<string> Strengths,
-    IReadOnlyList<string> Weaknesses,
+    IReadOnlyList<AnswerReview> Review,
     DateTimeOffset GeneratedAt);
 
 public interface IReportPdfGenerator

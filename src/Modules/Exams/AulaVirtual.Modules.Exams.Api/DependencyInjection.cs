@@ -49,6 +49,8 @@ public static class DependencyInjection
         services.AddSingleton<IReportMailer, SmtpReportMailer>();
         // Signs the exam session token. The secret comes from Exam__TokenSecret; without it no exam can start.
         services.AddSingleton(new ProspectExamTokens(configuration["Exam:TokenSecret"]));
+        services.AddScoped<ProspectGuardianUseCases>();
+        services.AddSingleton(new ProspectGuardianTokens(configuration["Exam:TokenSecret"]));
 
         // Evaluations with automatic grading and a deadline controlled by the server (SCRUM-62).
         services.AddScoped<IEvaluationRepository, EvaluationRepository>();

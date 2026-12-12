@@ -260,8 +260,6 @@ public sealed class ProspectAdminUseCases(
     public const int MaxImportRows = 500;
     public const long MaxImportBytes = 5L * 1024 * 1024;
     public const int MaxPageSize = 100;
-    private const int StrengthPercent = 80;
-    private const int WeaknessPercent = 40;
 
     private static readonly string[] RequiredHeaders =
         ["etapa", "grado", "tipo_colegio", "nivel", "enunciado", "alternativa_a", "alternativa_b", "alternativa_c", "alternativa_d", "respuesta_correcta"];
@@ -567,22 +565,12 @@ public sealed class ProspectAdminUseCases(
     {
         var review = await BuildReviewAsync(attempt, cancellationToken);
         var score = ProspectScoring.Score(review.Select(line => (line.Level, line.IsCorrect)).ToArray());
-        var levels = score.Levels.Select(line => new ProspectReportLevel(DiagnosticLabels.Level(line.Level), line.Correct, line.Total)).ToArray();
-        var strengths = score.Levels
-            .Where(line => Percent(line) >= StrengthPercent)
-            .Select(line => $"{DiagnosticLabels.Level(line.Level)}: {line.Correct} de {line.Total} aciertos")
-            .ToArray();
-        var weaknesses = score.Levels
-            .Where(line => Percent(line) <= WeaknessPercent)
-            .Select(line => $"{DiagnosticLabels.Level(line.Level)}: {line.Correct} de {line.Total} aciertos")
-            .ToArray();
-
+        var levels = score.Levels.Select(line => new ProspectReportLevel(line.Level, DiagnosticLabels.Level(line.Level), line.Correct, line.Total)).ToArray();
         return new ProspectReportData(prospect.GuardianName, prospect.StudentName, DiagnosticLabels.Stage(prospect.Stage), prospect.Grade,
             prospect.SchoolType == ProspectSchoolTypes.Private ? "Particular" : "Nacional", prospect.SchoolName, score.Points,
-            DiagnosticLabels.Level(score.Level), levels, strengths, weaknesses, now);
+            score.Level, DiagnosticLabels.Level(score.Level), levels, review, now);
     }
 
-    private static int Percent(ProspectLevelCount line) => line.Total == 0 ? 0 : line.Correct * 100 / line.Total;
 
     /// <summary>Parses one row of the bank file. Returns the error message when the row is not valid.</summary>
     private static (ProspectQuestionContent? Content, string? Error) ParseRow(ImportedCells row)
