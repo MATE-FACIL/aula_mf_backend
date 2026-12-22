@@ -9,10 +9,15 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="QuestPDF" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\AulaVirtual.Modules.Exams.Application\AulaVirtual.Modules.Exams.Application.csproj" />
     <ProjectReference Include="..\AulaVirtual.Modules.Exams.Domain\AulaVirtual.Modules.Exams.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Prospects\Assets\logo-matefacil.png" LogicalName="logo-matefacil.png" />
   </ItemGroup>
 </Project>
