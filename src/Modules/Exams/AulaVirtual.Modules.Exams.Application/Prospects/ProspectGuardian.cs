@@ -60,7 +60,7 @@ public sealed record GuardianPortal(GuardianChild Child, string Status, string S
 
 /// <summary>
 /// The parent's entry and portal (SCRUM-48, SCRUM-88). The parent signs in with the guardian's email and the access code
-/// the registration showed (no email is sent). The result is shown only after the admin releases it.
+/// the registration showed (no email is sent). The result shows once the exam is scored and the graphic report exists (no separate release).
 /// </summary>
 public sealed class ProspectGuardianUseCases(IProspectRepository repository, TimeProvider timeProvider, ProspectGuardianTokens tokens)
 {
@@ -98,23 +98,25 @@ public sealed class ProspectGuardianUseCases(IProspectRepository repository, Tim
         var child = new GuardianChild(prospect.StudentName, prospect.Stage, DiagnosticLabels.Stage(prospect.Stage), prospect.Grade, prospect.SchoolName);
         var exam = ExamOf(attempt, now);
         GuardianResult? result = null;
-        if (attempt is { IsOpen: false, Score: not null } && report?.ReleasedAt is { } releasedAt && attempt.Level is { } level)
+        // The parent sees the result once the exam is scored AND the graphic report exists. No separate release step.
+        if (attempt is { IsOpen: false, Score: not null } && report is not null && attempt.Level is { } level)
         {
-            result = new GuardianResult(attempt.Score.Value, level, DiagnosticLabels.Level(level), releasedAt, PdfAvailable: true);
+            result = new GuardianResult(attempt.Score.Value, level, DiagnosticLabels.Level(level), report.GeneratedAt,
+                PdfAvailable: true);
         }
 
         return ProspectOutcome<GuardianPortal>.Ok(new GuardianPortal(child, prospect.Status, StatusLabel(prospect.Status), exam, result,
             Enrolled: prospect.Status == ProspectStatuses.Enrolled));
     }
 
-    /// <summary>The PDF of the released report, for the parent. Refused until the admin releases it.</summary>
+    /// <summary>The PDF of the report, for the parent. Available once the report exists.</summary>
     public async Task<ProspectOutcome<ReportFile>> ReportAsync(string? token, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var prospectId = tokens.Read(token, now);
         if (prospectId is null) return ProspectOutcome<ReportFile>.Unauthorized(SessionRequired);
         var report = await repository.GetReportAsync(prospectId.Value, cancellationToken);
-        if (report is null || report.ReleasedAt is null) return ProspectOutcome<ReportFile>.NotFound("El resultado todavía no se libera.");
+        if (report is null) return ProspectOutcome<ReportFile>.NotFound("El resultado todavía no está listo.");
         return ProspectOutcome<ReportFile>.Ok(new ReportFile(report.Content, $"diagnostico-{prospectId.Value:N}.pdf"));
     }
 

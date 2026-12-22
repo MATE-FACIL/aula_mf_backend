@@ -95,6 +95,9 @@ public sealed record BankQuestionView(
 
 public sealed record ImportRowError(int Row, string Message);
 
+/// <summary>The group chosen before uploading: one file holds the questions of one group only (school type, stage, grade).</summary>
+public sealed record ImportGroup(string Stage, int Grade, string SchoolType);
+
 /// <summary>The preview of a bank file. <c>ImportId</c> is null when some row has errors: nothing is stored then.</summary>
 public sealed record ImportPreview(
     Guid? ImportId,

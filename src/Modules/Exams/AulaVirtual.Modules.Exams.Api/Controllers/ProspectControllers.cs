@@ -122,13 +122,19 @@ public sealed class ProspectQuestionAdminController(ProspectAdminUseCases useCas
     /// <summary>Uploads the template. Returns the preview with the errors; the import is stored only when there are none.</summary>
     [HttpPost("import")]
     [Consumes("multipart/form-data")]
-    public async Task<IActionResult> Import([FromForm] IFormFile? file, CancellationToken cancellationToken)
+    public async Task<IActionResult> Import([FromForm] IFormFile? file, [FromForm] string? stage, [FromForm] int? grade,
+        [FromForm] string? schoolType, CancellationToken cancellationToken)
     {
         if (!TryGetUser(out var userId)) return Unauthenticated();
         if (file is null || file.Length == 0)
             return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid prospect", detail: "Sube la plantilla .xlsx.");
+        var maxGrade = stage == ProspectStages.Primary ? 6 : stage == ProspectStages.Secondary ? 5 : 0;
+        if (grade is null || grade < 1 || grade > maxGrade || !ProspectSchoolTypes.All.Contains(schoolType ?? string.Empty))
+            return Problem(statusCode: StatusCodes.Status400BadRequest, title: "Invalid prospect",
+                detail: "Elige el tipo de colegio, la etapa y el grado antes de subir el archivo.");
         await using var stream = file.OpenReadStream();
-        return ToResult(await useCases.ImportAsync(file.FileName, file.Length, stream, userId, cancellationToken));
+        var group = new ImportGroup(stage!, grade.Value, schoolType!);
+        return ToResult(await useCases.ImportAsync(file.FileName, file.Length, stream, userId, group, cancellationToken));
     }
 
     [HttpPost("import/{importId:guid}/publish")]
