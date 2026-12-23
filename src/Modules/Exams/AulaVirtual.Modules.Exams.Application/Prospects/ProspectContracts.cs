@@ -25,7 +25,7 @@ public sealed record ProspectOutcome<T>(ProspectResultStatus Status, T? Value, s
 
 // ----- Parent: registration (SCRUM-48 prospects) -----
 
-public sealed record GuardianInput(string? Name, string? Email, string? Dni);
+public sealed record GuardianInput(string? Name, string? Email, string? Dni, string? Phone);
 
 public sealed record StudentInput(string? Name, string? Stage, int? Grade, string? SchoolType, string? SchoolName);
 

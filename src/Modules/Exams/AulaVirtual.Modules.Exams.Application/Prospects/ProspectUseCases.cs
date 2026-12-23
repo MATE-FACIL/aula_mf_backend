@@ -62,7 +62,7 @@ public sealed class ProspectRegistrationUseCases(
             Prospect prospect;
             try
             {
-                prospect = Prospect.Register(Guid.NewGuid(), guardian.Name, guardian.Email, guardian.Dni, student.Name, student.Stage,
+                prospect = Prospect.Register(Guid.NewGuid(), guardian.Name, guardian.Email, guardian.Dni, guardian.Phone, student.Name, student.Stage,
                     student.Grade ?? 0, student.SchoolType, student.SchoolName, ProspectAccessCodes.Generate(), now);
             }
             catch (ArgumentException exception)

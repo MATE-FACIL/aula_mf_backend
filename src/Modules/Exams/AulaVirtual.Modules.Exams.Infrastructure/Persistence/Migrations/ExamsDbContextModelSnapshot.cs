@@ -864,6 +864,12 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("guardian_dni");
 
+                    b.Property<string>("GuardianPhone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("guardian_phone");
+
                     b.Property<string>("GuardianEmail")
                         .IsRequired()
                         .HasMaxLength(200)

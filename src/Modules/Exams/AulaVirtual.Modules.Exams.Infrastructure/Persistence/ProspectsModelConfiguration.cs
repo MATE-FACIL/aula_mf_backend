@@ -23,6 +23,7 @@ internal static class ProspectsModelConfiguration
         prospect.Property(item => item.GuardianName).HasColumnName("guardian_name").HasMaxLength(150).IsRequired();
         prospect.Property(item => item.GuardianEmail).HasColumnName("guardian_email").HasMaxLength(200).IsRequired();
         prospect.Property(item => item.GuardianDni).HasColumnName("guardian_dni").HasMaxLength(8).IsRequired();
+        prospect.Property(item => item.GuardianPhone).HasColumnName("guardian_phone").HasMaxLength(20).IsRequired();
         prospect.Property(item => item.StudentName).HasColumnName("student_name").HasMaxLength(150).IsRequired();
         prospect.Property(item => item.Stage).HasColumnName("stage").HasMaxLength(20).IsRequired();
         prospect.Property(item => item.Grade).HasColumnName("grade").IsRequired();

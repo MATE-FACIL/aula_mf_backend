@@ -143,6 +143,16 @@ public static class ProspectInput
         return trimmed;
     }
 
+    /// <summary>Phone of the parent: 7 to 15 digits, optional leading «+»; spaces and dashes are removed.</summary>
+    public static string Phone(string? value)
+    {
+        var digits = new string((value ?? string.Empty).Where(c => c is not (' ' or '-')).ToArray());
+        var body = digits.StartsWith('+') ? digits[1..] : digits;
+        if (body.Length is < 7 or > 15 || !body.All(char.IsAsciiDigit))
+            throw new ArgumentException("Revisa el teléfono del padre: debe tener entre 7 y 15 números.");
+        return digits;
+    }
+
     public static string Link(string? value)
     {
         var trimmed = Required(value, "el enlace del material", 2000);
@@ -162,6 +172,7 @@ public sealed class Prospect
     public string GuardianName { get; private set; } = string.Empty;
     public string GuardianEmail { get; private set; } = string.Empty;
     public string GuardianDni { get; private set; } = string.Empty;
+    public string GuardianPhone { get; private set; } = string.Empty;
     public string StudentName { get; private set; } = string.Empty;
     public string Stage { get; private set; } = string.Empty;
     public int Grade { get; private set; }
@@ -176,7 +187,7 @@ public sealed class Prospect
     public DateTimeOffset? UpdatedAt { get; private set; }
 
     /// <summary>Registers the prospect. The access code is valid for one month. Does not start the test.</summary>
-    public static Prospect Register(Guid id, string? guardianName, string? guardianEmail, string? guardianDni, string? studentName,
+    public static Prospect Register(Guid id, string? guardianName, string? guardianEmail, string? guardianDni, string? guardianPhone, string? studentName,
         string? stage, int grade, string? schoolType, string? schoolName, string accessCode, DateTimeOffset now)
     {
         if (id == Guid.Empty) throw new ArgumentException("Falta un identificador.");
@@ -194,6 +205,7 @@ public sealed class Prospect
             GuardianName = ProspectInput.Required(guardianName, "el nombre del padre", 150),
             GuardianEmail = ProspectInput.Email(guardianEmail),
             GuardianDni = ProspectInput.Dni(guardianDni),
+            GuardianPhone = ProspectInput.Phone(guardianPhone),
             StudentName = ProspectInput.Required(studentName, "el nombre del alumno", 150),
             Stage = parsedStage,
             Grade = grade,
