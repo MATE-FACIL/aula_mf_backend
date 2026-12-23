@@ -159,6 +159,18 @@ public sealed class AdminUserUseCasesTests
     }
 
     [Fact]
+    public async Task CreateAdministratorUser_UsesEmailLogin_AndAdministratorRole()
+    {
+        var result = await UseCases().CreateAdministratorUserAsync(
+            new CreateAdministratorUserInput("Luis", "Torres", null, "luis@example.com", null, null), default);
+
+        Assert.Equal(AdminResultStatus.Ok, result.Status);
+        Assert.Equal("luis@example.com", result.Value!.LoginIdentifier);
+        Assert.Equal([Roles.Administrator],
+            (await backOffice.GetRoleCodesByUserIdsAsync([result.Value.UserId], default))[result.Value.UserId]);
+    }
+
+    [Fact]
     public async Task Link_RequiresAGuardianAndAStudent()
     {
         var guardian = backOffice.AddPerson("Rosa", "Mamani", Roles.Guardian);

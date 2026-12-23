@@ -47,6 +47,11 @@ public sealed class AdminUsersController(AdminUserUseCases useCases) : Controlle
     public async Task<IActionResult> CreateGuardian(CreateGuardianRequest request, CancellationToken cancellationToken) =>
         ToActionResult(await useCases.CreateGuardianAsync(request.ToInput(), cancellationToken), CreatedUser);
 
+    [HttpPost("administrators")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> CreateAdministrator(CreateAdministratorUserRequest request, CancellationToken cancellationToken) =>
+        ToActionResult(await useCases.CreateAdministratorUserAsync(request.ToInput(), cancellationToken), CreatedUser);
+
     [HttpPut("users/{userId:guid}/status")]
     public async Task<IActionResult> SetStatus(Guid userId, SetUserStatusRequest request,
         CancellationToken cancellationToken)
