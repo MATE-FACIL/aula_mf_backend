@@ -27,6 +27,18 @@ public sealed record CreateGuardianRequest(
         GivenNames, FirstSurname, SecondSurname, Email, DocumentType, DocumentNumber);
 }
 
+public sealed record CreateAdministratorUserRequest(
+    string GivenNames,
+    string FirstSurname,
+    string? SecondSurname,
+    string Email,
+    string? DocumentType,
+    string? DocumentNumber)
+{
+    public CreateAdministratorUserInput ToInput() => new(
+        GivenNames, FirstSurname, SecondSurname, Email, DocumentType, DocumentNumber);
+}
+
 public sealed record SetUserStatusRequest(bool IsActive);
 
 public sealed record IssuedCredentialsResponse(Guid UserId, string LoginIdentifier, string InitialPassword)

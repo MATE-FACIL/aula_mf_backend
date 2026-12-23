@@ -94,6 +94,14 @@ public sealed record CreateGuardianInput(
     string? DocumentType,
     string? DocumentNumber);
 
+public sealed record CreateAdministratorUserInput(
+    string GivenNames,
+    string FirstSurname,
+    string? SecondSurname,
+    string Email,
+    string? DocumentType,
+    string? DocumentNumber);
+
 /// <summary>The initial password is returned only once; only its hash is stored.</summary>
 public sealed record IssuedCredentials(Guid UserId, string LoginIdentifier, string InitialPassword);
 

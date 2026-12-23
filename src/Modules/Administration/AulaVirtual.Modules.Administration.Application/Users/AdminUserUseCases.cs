@@ -236,6 +236,34 @@ public sealed class AdminUserUseCases(
             new IssuedCredentials(userId, result.LoginIdentifier!, result.InitialPassword!));
     }
 
+    public async Task<AdminResult<IssuedCredentials>> CreateAdministratorUserAsync(
+        CreateAdministratorUserInput input,
+        CancellationToken cancellationToken)
+    {
+        var result = await createEmailAccount.ExecuteAsync(
+            new CreateAdministratorAccountCommand(
+                input.GivenNames,
+                input.FirstSurname,
+                input.SecondSurname,
+                input.Email,
+                input.DocumentType,
+                input.DocumentNumber),
+            cancellationToken);
+
+        var failure = ToFailure(result);
+
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var userId = result.UserId!.Value;
+        await authorization.AssignRoleAsync(userId, Roles.Administrator, cancellationToken);
+
+        return AdminResult<IssuedCredentials>.Ok(
+            new IssuedCredentials(userId, result.LoginIdentifier!, result.InitialPassword!));
+    }
+
     public async Task<AdminResult<bool>> SetActiveAsync(
         Guid actorUserId,
         Guid userId,
