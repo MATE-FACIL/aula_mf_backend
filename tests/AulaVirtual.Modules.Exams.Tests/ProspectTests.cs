@@ -53,18 +53,20 @@ public sealed class ProspectTests
     public void Register_RejectsGradeSixInSecondary_AndBadEmailOrDni()
     {
         var code = ProspectAccessCodes.Generate();
-        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "ana@mail.com", "12345678", "Luis",
-            ProspectStages.Secondary, 6, ProspectSchoolTypes.Private, "San Juan", code, Now));
-        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "no-es-correo", "12345678", "Luis",
+        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "ana@mail.com", "12345678", "12", "Luis",
             ProspectStages.Primary, 3, ProspectSchoolTypes.Private, "San Juan", code, Now));
-        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "ana@mail.com", "1234", "Luis",
+        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "ana@mail.com", "12345678", "987654321", "Luis",
+            ProspectStages.Secondary, 6, ProspectSchoolTypes.Private, "San Juan", code, Now));
+        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "no-es-correo", "12345678", "987654321", "Luis",
+            ProspectStages.Primary, 3, ProspectSchoolTypes.Private, "San Juan", code, Now));
+        Assert.Throws<ArgumentException>(() => Prospect.Register(Guid.NewGuid(), "Ana", "ana@mail.com", "1234", "987654321", "Luis",
             ProspectStages.Primary, 3, ProspectSchoolTypes.Private, "San Juan", code, Now));
     }
 
     [Fact]
     public void Register_IsPendingWithAccessCodeValidOneMonth()
     {
-        var prospect = Prospect.Register(Guid.NewGuid(), "Ana", "Ana@Mail.com", "12345678", "Luis", ProspectStages.Primary, 3,
+        var prospect = Prospect.Register(Guid.NewGuid(), "Ana", "Ana@Mail.com", "12345678", "987654321", "Luis", ProspectStages.Primary, 3,
             ProspectSchoolTypes.National, "San Juan", ProspectAccessCodes.Generate(), Now);
 
         Assert.Equal(ProspectStatuses.Registered, prospect.Status);
