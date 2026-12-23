@@ -641,7 +641,7 @@ public sealed class ProspectAdminUseCases(
         new MaterialView(question.MaterialKind, question.MaterialText, question.MaterialUrl));
 
     private static ProspectListItem Summary(Prospect prospect, ProspectAttempt? attempt, ProspectReportMeta? report) => new(
-        prospect.Id, prospect.StudentName, prospect.GuardianName, prospect.GuardianEmail, prospect.Stage,
+        prospect.Id, prospect.StudentName, prospect.GuardianName, prospect.GuardianEmail, prospect.GuardianPhone, prospect.Stage,
         DiagnosticLabels.Stage(prospect.Stage), prospect.Grade, prospect.SchoolType, prospect.SchoolName, prospect.Status,
         prospect.CreatedAt, attempt?.Score, attempt?.Level, report is not null);
 }

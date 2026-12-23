@@ -126,6 +126,7 @@ public sealed record ProspectListItem(
     string StudentName,
     string GuardianName,
     string GuardianEmail,
+    string GuardianPhone,
     string Stage,
     string StageLabel,
     int Grade,
