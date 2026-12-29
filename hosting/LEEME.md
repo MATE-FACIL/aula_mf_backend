@@ -8,7 +8,8 @@ Termina el examen → backend (Render) → HTTPS → formularios.excelsius.biz/a
                   → correo al padre con el PDF + copia oculta a informes@
 ```
 
-- Sale solo cuando el alumno termina su examen. El botón «Enviar PDF» del panel usa el mismo camino.
+- Sale solo cuando el alumno termina su examen, o unos 2 minutos después de que se le acabe el tiempo si cerró la página.
+  Si no respondió ninguna pregunta, no se genera informe. El botón «Enviar PDF» del panel usa el mismo camino.
 - Si el hosting falla, el examen no se entera: el backend reintenta al 1, 5, 15 y luego cada 30 minutos, hasta 24 horas.
 - Un mismo informe no se envía dos veces por un reintento.
 

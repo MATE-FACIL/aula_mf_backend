@@ -111,6 +111,14 @@ public sealed record PublishResult(int Published);
 
 public sealed record ProspectFilter(string? Stage, string? Status, string? Search, int Page, int PageSize);
 
+public sealed record UnreportedExam(Guid ProspectId, DateTimeOffset EndsAt);
+
+/// <summary>Tells the background closing that an exam has started, so it knows when its time runs out.</summary>
+public interface IExamClosingSignal
+{
+    void Notify();
+}
+
 public sealed record ProspectReportMeta(
     Guid ProspectId,
     DateTimeOffset GeneratedAt,
@@ -236,12 +244,19 @@ public interface IProspectRepository
     /// <summary>Only the report's data, without the PDF bytes.</summary>
     Task<IReadOnlyList<ProspectReportMeta>> GetReportMetaAsync(IReadOnlyCollection<Guid> prospectIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Exams without a report whose time ends after <paramref name="since"/>, by end time. Those already over by
+    /// <paramref name="endedBy"/> are included only when the student answered something.
+    /// </summary>
+    Task<IReadOnlyList<UnreportedExam>> GetUnreportedExamsAsync(DateTimeOffset since, DateTimeOffset endedBy, int take,
+        CancellationToken cancellationToken);
+
     /// <summary>Prospects whose report the system generated since then and nobody has emailed yet, oldest first.</summary>
     Task<IReadOnlyList<Guid>> GetPendingReportMailAsync(DateTimeOffset since, int take, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
-    /// <summary>False when a unique key was taken (the tracked changes are dropped).</summary>
+    /// <summary>False when a unique key was taken or another request finished the exam first (the tracked changes are dropped).</summary>
     Task<bool> TrySaveChangesAsync(CancellationToken cancellationToken);
 }
 

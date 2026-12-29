@@ -79,7 +79,8 @@ internal static class ProspectsModelConfiguration
         attempt.HasKey(item => item.Id).HasName("pk_prospect_attempts");
         attempt.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
         attempt.Property(item => item.ProspectId).HasColumnName("prospect_id").IsRequired();
-        attempt.Property(item => item.Status).HasColumnName("status").HasMaxLength(20).IsRequired();
+        // Only one request can finish an exam: the student's sending or the automatic closing.
+        attempt.Property(item => item.Status).HasColumnName("status").HasMaxLength(20).IsRequired().IsConcurrencyToken();
         attempt.Property(item => item.QuestionIds).HasColumnName("question_ids").HasColumnType("uuid[]").IsRequired();
         attempt.Property(item => item.QuestionLevels).HasColumnName("question_levels").HasColumnType("text[]").IsRequired();
         attempt.Property(item => item.StartedAt).HasColumnName("started_at").IsRequired();

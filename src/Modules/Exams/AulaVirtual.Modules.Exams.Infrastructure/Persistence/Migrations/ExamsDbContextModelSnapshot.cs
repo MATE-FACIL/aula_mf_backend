@@ -1033,6 +1033,7 @@ namespace AulaVirtual.Modules.Exams.Infrastructure.Persistence.Migrations
                         .HasColumnName("started_at");
 
                     b.Property<string>("Status")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")

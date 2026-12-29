@@ -1,3 +1,4 @@
+using AulaVirtual.Modules.Exams.Api.Background;
 using AulaVirtual.Modules.Exams.Api.Controllers;
 using AulaVirtual.Modules.Enrollments.Application;
 using AulaVirtual.Modules.Exams.Application.Assignments;
@@ -47,6 +48,10 @@ public static class DependencyInjection
         services.AddSingleton<IExcelImporter, ClosedXmlExcelImporter>();
         services.AddSingleton<IReportPdfGenerator, QuestPdfReportGenerator>();
         services.AddReportMail(configuration);
+        // Closes the exams the student left open, so the parent always gets a report.
+        services.AddSingleton<ExamClosingSignal>();
+        services.AddSingleton<IExamClosingSignal>(provider => provider.GetRequiredService<ExamClosingSignal>());
+        services.AddHostedService<ExamClosingWorker>();
         // Signs the exam session token. The secret comes from Exam__TokenSecret; without it no exam can start.
         services.AddSingleton(new ProspectExamTokens(configuration["Exam:TokenSecret"]));
         services.AddScoped<ProspectGuardianUseCases>();

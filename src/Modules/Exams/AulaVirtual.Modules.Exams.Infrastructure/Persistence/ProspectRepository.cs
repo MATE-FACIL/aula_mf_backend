@@ -112,6 +112,17 @@ public sealed class ProspectRepository(ExamsDbContext db) : IProspectRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<UnreportedExam>> GetUnreportedExamsAsync(DateTimeOffset since, DateTimeOffset endedBy, int take,
+        CancellationToken cancellationToken) =>
+        await db.ProspectAttempts.AsNoTracking()
+            .Where(attempt => attempt.EndsAt > since
+                && !db.ProspectReports.Any(report => report.ProspectId == attempt.ProspectId)
+                && (attempt.EndsAt > endedBy || db.ProspectAnswers.Any(answer => answer.AttemptId == attempt.Id)))
+            .OrderBy(attempt => attempt.EndsAt)
+            .Select(attempt => new UnreportedExam(attempt.ProspectId, attempt.EndsAt))
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<Guid>> GetPendingReportMailAsync(DateTimeOffset since, int take, CancellationToken cancellationToken) =>
         await db.ProspectReports.AsNoTracking()
             .Where(report => report.SentAt == null && report.GeneratedByUserId == Guid.Empty && report.GeneratedAt >= since)
@@ -129,7 +140,8 @@ public sealed class ProspectRepository(ExamsDbContext db) : IProspectRepository
             await db.SaveChangesAsync(cancellationToken);
             return true;
         }
-        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
+            || exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             db.ChangeTracker.Clear();
             return false;
