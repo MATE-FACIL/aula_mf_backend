@@ -60,7 +60,7 @@ public sealed record GuardianPortal(GuardianChild Child, string Status, string S
 
 /// <summary>
 /// The parent's entry and portal (SCRUM-48, SCRUM-88). The parent signs in with the guardian's email and the access code
-/// the registration showed (no email is sent). The result shows once the exam is scored and the graphic report exists (no separate release).
+/// the registration showed; the report's email repeats them. The result shows once the exam is scored and the graphic report exists (no separate release).
 /// </summary>
 public sealed class ProspectGuardianUseCases(IProspectRepository repository, TimeProvider timeProvider, ProspectGuardianTokens tokens)
 {

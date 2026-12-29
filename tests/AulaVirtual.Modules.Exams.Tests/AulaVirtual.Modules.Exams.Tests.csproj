@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Exams\AulaVirtual.Modules.Exams.Api\AulaVirtual.Modules.Exams.Api.csproj" />
     <ProjectReference Include="..\..\src\Modules\Exams\AulaVirtual.Modules.Exams.Application\AulaVirtual.Modules.Exams.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Exams\AulaVirtual.Modules.Exams.Domain\AulaVirtual.Modules.Exams.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Exams\AulaVirtual.Modules.Exams.Infrastructure\AulaVirtual.Modules.Exams.Infrastructure.csproj" />

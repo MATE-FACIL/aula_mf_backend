@@ -41,3 +41,6 @@ secrets.json
 *.cache
 .DS_Store
 Thumbs.db
+
+# Mail bridge: the real settings hold the shared key (see hosting/LEEME.md)
+/hosting/aula-correo/config.php

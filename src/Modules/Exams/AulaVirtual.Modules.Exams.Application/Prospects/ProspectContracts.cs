@@ -236,6 +236,9 @@ public interface IProspectRepository
     /// <summary>Only the report's data, without the PDF bytes.</summary>
     Task<IReadOnlyList<ProspectReportMeta>> GetReportMetaAsync(IReadOnlyCollection<Guid> prospectIds, CancellationToken cancellationToken);
 
+    /// <summary>Prospects whose report the system generated since then and nobody has emailed yet, oldest first.</summary>
+    Task<IReadOnlyList<Guid>> GetPendingReportMailAsync(DateTimeOffset since, int take, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 
     /// <summary>False when a unique key was taken (the tracked changes are dropped).</summary>
@@ -272,13 +275,4 @@ public sealed record ProspectReportData(
 public interface IReportPdfGenerator
 {
     byte[] Generate(ProspectReportData data);
-}
-
-public interface IReportMailer
-{
-    /// <summary>False when the SMTP settings are missing: sending is then refused, not attempted.</summary>
-    bool IsConfigured { get; }
-
-    Task SendAsync(string toEmail, string toName, string subject, string body, string attachmentName, byte[] attachment,
-        CancellationToken cancellationToken);
 }

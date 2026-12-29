@@ -489,7 +489,7 @@ public sealed class ProspectReport
         GeneratedByUserId = userId;
     }
 
-    /// <summary>The last manual sending: who sent it and to which address.</summary>
+    /// <summary>The last sending: who sent it (Guid.Empty = automatic) and to which address.</summary>
     public void MarkSent(Guid userId, string toEmail, DateTimeOffset now)
     {
         SentAt = now;

@@ -112,6 +112,14 @@ public sealed class ProspectRepository(ExamsDbContext db) : IProspectRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetPendingReportMailAsync(DateTimeOffset since, int take, CancellationToken cancellationToken) =>
+        await db.ProspectReports.AsNoTracking()
+            .Where(report => report.SentAt == null && report.GeneratedByUserId == Guid.Empty && report.GeneratedAt >= since)
+            .OrderBy(report => report.GeneratedAt)
+            .Select(report => report.ProspectId)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => db.SaveChangesAsync(cancellationToken);
 
     public async Task<bool> TrySaveChangesAsync(CancellationToken cancellationToken)

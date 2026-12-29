@@ -46,7 +46,7 @@ public static class DependencyInjection
         services.AddScoped<ProspectAdminUseCases>();
         services.AddSingleton<IExcelImporter, ClosedXmlExcelImporter>();
         services.AddSingleton<IReportPdfGenerator, QuestPdfReportGenerator>();
-        services.AddSingleton<IReportMailer, SmtpReportMailer>();
+        services.AddReportMail(configuration);
         // Signs the exam session token. The secret comes from Exam__TokenSecret; without it no exam can start.
         services.AddSingleton(new ProspectExamTokens(configuration["Exam:TokenSecret"]));
         services.AddScoped<ProspectGuardianUseCases>();

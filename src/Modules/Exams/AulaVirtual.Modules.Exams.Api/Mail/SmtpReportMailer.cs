@@ -7,7 +7,7 @@ using MimeKit;
 namespace AulaVirtual.Modules.Exams.Api.Mail;
 
 /// <summary>
-/// Sends the report through any SMTP server. Settings come from configuration only; in production they are set as
+/// Sends the report through any SMTP server, when Mail__BridgeUrl is empty (the free plan of Render blocks SMTP). Settings come from configuration only; in production they are set as
 /// environment variables: Smtp__Host, Smtp__Port, Smtp__UseStartTls, Smtp__User, Smtp__Password, Smtp__FromAddress,
 /// Smtp__FromName. The repository keeps them empty. Until they are set, sending is refused (not attempted).
 /// </summary>
@@ -25,17 +25,16 @@ public sealed class SmtpReportMailer(IConfiguration configuration) : IReportMail
 
     public bool IsConfigured => Host.Length > 0 && FromAddress.Length > 0;
 
-    public async Task SendAsync(string toEmail, string toName, string subject, string body, string attachmentName, byte[] attachment,
-        CancellationToken cancellationToken)
+    public async Task SendAsync(ReportEmail email, CancellationToken cancellationToken)
     {
         if (!IsConfigured) throw new InvalidOperationException("El correo no está configurado.");
 
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(FromName, FromAddress));
-        message.To.Add(new MailboxAddress(toName, toEmail));
-        message.Subject = subject;
-        var builder = new BodyBuilder { TextBody = body };
-        builder.Attachments.Add(attachmentName, attachment, new ContentType("application", "pdf"));
+        message.To.Add(new MailboxAddress(email.ToName, email.ToEmail));
+        message.Subject = email.Subject;
+        var builder = new BodyBuilder { TextBody = email.TextBody, HtmlBody = email.HtmlBody };
+        builder.Attachments.Add(email.AttachmentName, email.Attachment, new ContentType("application", "pdf"));
         message.Body = builder.ToMessageBody();
 
         using var client = new SmtpClient();
